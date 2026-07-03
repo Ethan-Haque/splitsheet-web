@@ -1,0 +1,231 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { Plus, Search, Table2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { formatMoney } from '@/lib/expense-data'
+import { useTrips } from '@/lib/trips-store'
+import { PersonAvatar } from '@/components/person-avatar'
+import { TripCard } from '@/components/trip-card'
+import {
+  CURRENT_USER_NAME,
+  recentActivity,
+  summarize,
+  type TripStatus,
+} from '@/lib/trips-data'
+
+type Filter = 'all' | TripStatus
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All trips' },
+  { id: 'active', label: 'Active' },
+  { id: 'upcoming', label: 'Upcoming' },
+  { id: 'settled', label: 'Settled' },
+]
+
+export function Dashboard({
+  onOpenTrip,
+}: {
+  onOpenTrip: (tripId: string) => void
+}) {
+  const { trips, createTrip } = useTrips()
+  const [filter, setFilter] = useState<Filter>('all')
+  const [query, setQuery] = useState('')
+
+  const activity = useMemo(() => recentActivity(trips, 6), [trips])
+
+  const totals = useMemo(() => {
+    let owed = 0
+    let owe = 0
+    for (const trip of trips) {
+      const b = summarize(trip).balance
+      if (b > 0) owed += b
+      else owe += b
+    }
+    return { owed, owe: Math.abs(owe), net: owed + owe }
+  }, [trips])
+
+  const visibleTrips = useMemo(() => {
+    return trips
+      .filter((t) => filter === 'all' || t.status === filter)
+      .filter(
+        (t) =>
+          query.trim() === '' ||
+          t.name.toLowerCase().includes(query.toLowerCase()) ||
+          t.location.toLowerCase().includes(query.toLowerCase()),
+      )
+  }, [trips, filter, query])
+
+  return (
+    <div className="min-h-dvh bg-background">
+      {/* Top navigation */}
+      <header className="sticky top-0 z-10 border-b border-border bg-card/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2">
+            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <Table2 className="size-5" aria-hidden />
+            </span>
+            <span className="hidden text-base font-semibold tracking-tight text-foreground sm:inline">
+              Splitsheet
+            </span>
+          </div>
+
+          <div className="relative ml-auto w-full max-w-xs flex-1">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search trips"
+              aria-label="Search trips"
+              className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+            />
+          </div>
+
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chart-1 text-sm font-semibold text-white"
+            title={CURRENT_USER_NAME}
+            aria-label={`Signed in as ${CURRENT_USER_NAME}`}
+          >
+            {CURRENT_USER_NAME.slice(0, 1)}
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        {/* Greeting */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground text-balance sm:text-3xl">
+              Welcome back, {CURRENT_USER_NAME}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {trips.length} trips · here&apos;s where your money stands.
+            </p>
+          </div>
+          <Button
+            onClick={() => onOpenTrip(createTrip())}
+            className="gap-1.5 self-start sm:self-auto"
+          >
+            <Plus className="size-4" aria-hidden />
+            New trip
+          </Button>
+        </div>
+
+        {/* Stat strip */}
+        <section
+          aria-label="Balance summary"
+          className="mt-6 grid grid-cols-1 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+        >
+          <Stat label="You're owed" value={formatMoney(totals.owed)} tone="positive" />
+          <Stat label="You owe" value={formatMoney(totals.owe)} tone="negative" />
+          <Stat
+            label="Net balance"
+            value={`${totals.net >= 0 ? '+' : '-'}${formatMoney(Math.abs(totals.net))}`}
+            tone={totals.net >= 0 ? 'positive' : 'negative'}
+          />
+        </section>
+
+        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_20rem]">
+          {/* Trips */}
+          <section aria-label="Your trips">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="mr-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Your trips
+              </h2>
+              <div className="flex flex-wrap gap-1">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => setFilter(f.id)}
+                    className={cn(
+                      'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                      filter === f.id
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-muted text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {visibleTrips.map((trip) => (
+                <TripCard key={trip.id} trip={trip} onOpen={onOpenTrip} />
+              ))}
+            </div>
+
+            {visibleTrips.length === 0 && (
+              <p className="mt-8 rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+                No trips match your search.
+              </p>
+            )}
+          </section>
+
+          {/* Activity feed */}
+          <aside aria-label="Recent activity">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              Recent activity
+            </h2>
+            <ol className="mt-4 overflow-hidden rounded-lg border border-border bg-card">
+              {activity.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-start gap-3 border-b border-border px-3 py-3 last:border-b-0"
+                >
+                  <PersonAvatar person={item.actor} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm leading-snug text-foreground">
+                      <span className="font-medium">{item.actor.name}</span>{' '}
+                      <span className="text-muted-foreground">{item.action}</span>{' '}
+                      <span className="text-foreground">{item.detail}</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {item.tripName}
+                    </p>
+                  </div>
+                  {item.amount != null && (
+                    <span className="shrink-0 font-mono text-sm tabular-nums text-foreground">
+                      {formatMoney(item.amount)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </aside>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function Stat({
+  label,
+  value,
+  tone,
+}: {
+  label: string
+  value: string
+  tone: 'positive' | 'negative'
+}) {
+  return (
+    <div className="px-5 py-4">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </div>
+      <div
+        className={cn(
+          'mt-1 font-mono text-2xl font-semibold tabular-nums',
+          tone === 'positive' ? 'text-primary' : 'text-destructive',
+        )}
+      >
+        {value}
+      </div>
+    </div>
+  )
+}
