@@ -25,6 +25,7 @@ type TripsAction =
   | { type: 'createTrip'; trip: Trip }
   | { type: 'renameTrip'; tripId: string; name: string }
   | { type: 'addExpense'; tripId: string; expense: Expense }
+  | { type: 'addExpenses'; tripId: string; expenses: Expense[] }
   | { type: 'deleteExpense'; tripId: string; expenseId: string }
   | { type: 'addCharge'; tripId: string; charge: DirectCharge }
   | { type: 'deleteCharge'; tripId: string; chargeId: string }
@@ -55,6 +56,11 @@ function tripsReducer(state: TripsState, action: TripsAction): TripsState {
       return updateTrip(state, action.tripId, (t) => ({
         ...t,
         expenses: [...t.expenses, action.expense],
+      }))
+    case 'addExpenses':
+      return updateTrip(state, action.tripId, (t) => ({
+        ...t,
+        expenses: [...t.expenses, ...action.expenses],
       }))
     case 'deleteExpense':
       return updateTrip(state, action.tripId, (t) => ({
@@ -99,6 +105,7 @@ type TripsContextValue = {
   createTrip: () => string
   renameTrip: (tripId: string, name: string) => void
   addExpense: (tripId: string, expense: Expense) => void
+  addExpenses: (tripId: string, expenses: Expense[]) => void
   deleteExpense: (tripId: string, expenseId: string) => void
   addCharge: (tripId: string, charge: DirectCharge) => void
   deleteCharge: (tripId: string, chargeId: string) => void
@@ -136,6 +143,8 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'renameTrip', tripId, name }),
       addExpense: (tripId, expense) =>
         dispatch({ type: 'addExpense', tripId, expense }),
+      addExpenses: (tripId, expenses) =>
+        dispatch({ type: 'addExpenses', tripId, expenses }),
       deleteExpense: (tripId, expenseId) =>
         dispatch({ type: 'deleteExpense', tripId, expenseId }),
       addCharge: (tripId, charge) =>
@@ -157,16 +166,31 @@ export function useTrips(): TripsContextValue {
 
 /** The trips-store actions scoped to a single trip. */
 export function useTrip(tripId: string) {
-  const { renameTrip, addExpense, deleteExpense, addCharge, deleteCharge } =
-    useTrips()
+  const {
+    renameTrip,
+    addExpense,
+    addExpenses,
+    deleteExpense,
+    addCharge,
+    deleteCharge,
+  } = useTrips()
   return useMemo(
     () => ({
       rename: (name: string) => renameTrip(tripId, name),
       addExpense: (expense: Expense) => addExpense(tripId, expense),
+      addExpenses: (expenses: Expense[]) => addExpenses(tripId, expenses),
       deleteExpense: (expenseId: string) => deleteExpense(tripId, expenseId),
       addCharge: (charge: DirectCharge) => addCharge(tripId, charge),
       deleteCharge: (chargeId: string) => deleteCharge(tripId, chargeId),
     }),
-    [tripId, renameTrip, addExpense, deleteExpense, addCharge, deleteCharge],
+    [
+      tripId,
+      renameTrip,
+      addExpense,
+      addExpenses,
+      deleteExpense,
+      addCharge,
+      deleteCharge,
+    ],
   )
 }

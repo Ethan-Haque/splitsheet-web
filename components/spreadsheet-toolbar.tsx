@@ -1,6 +1,7 @@
 'use client'
 
-import { ArrowLeft, Plus, Table2, Users } from 'lucide-react'
+import { useRef } from 'react'
+import { ArrowLeft, Plus, Table2, Upload, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatMoney, tripTotal, type TripData } from '@/lib/expense-data'
 
@@ -8,14 +9,17 @@ export function SpreadsheetToolbar({
   data,
   onRename,
   onAddExpense,
+  onImportFile,
   onBack,
 }: {
   data: TripData
   onRename: (name: string) => void
   onAddExpense: () => void
+  onImportFile: (file: File) => void
   onBack?: () => void
 }) {
   const total = tripTotal(data)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   return (
     <header className="overflow-hidden border-b border-border bg-card [scrollbar-gutter:stable]">
@@ -64,6 +68,28 @@ export function SpreadsheetToolbar({
               Trip total
             </div>
           </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="sr-only"
+            tabIndex={-1}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) onImportFile(file)
+              // Allow re-selecting the same file later.
+              e.target.value = ''
+            }}
+          />
+          <Button
+            variant="outline"
+            onClick={() => fileRef.current?.click()}
+            className="gap-1.5"
+            aria-label="Import statement CSV"
+          >
+            <Upload className="size-4" aria-hidden />
+            <span className="hidden sm:inline">Import</span>
+          </Button>
           <Button onClick={onAddExpense} className="gap-1.5">
             <Plus className="size-4" aria-hidden />
             <span className="hidden sm:inline">Add expense</span>
