@@ -1,0 +1,76 @@
+'use client'
+
+import { LayoutGrid } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { round2, type TripData } from '@/lib/expense-data'
+import { BalanceAmount } from '@/components/balance-amount'
+import { CHART_BG } from '@/components/person-avatar'
+
+export function SheetTabs({
+  data,
+  balances,
+  activePersonId,
+  onSelect,
+}: {
+  data: TripData
+  balances: Record<string, number>
+  activePersonId: string | null
+  onSelect: (personId: string | null) => void
+}) {
+  return (
+    <nav
+      aria-label="Sheets"
+      className="flex items-end gap-1 overflow-x-auto border-t border-border bg-muted/60 px-2 pt-1.5"
+    >
+      <TabButton active={activePersonId === null} onClick={() => onSelect(null)}>
+        <LayoutGrid className="size-3.5 text-primary" aria-hidden />
+        Overview
+      </TabButton>
+
+      {data.people.map((p) => (
+        <TabButton
+          key={p.id}
+          active={activePersonId === p.id}
+          onClick={() => onSelect(p.id)}
+        >
+          <span
+            className={cn('size-2 rounded-full', CHART_BG[p.color])}
+            aria-hidden
+          />
+          {p.name}
+          <BalanceAmount
+            amount={round2(balances[p.id] ?? 0)}
+            currency={data.currency}
+            className="text-[10px]"
+          />
+        </TabButton>
+      ))}
+    </nav>
+  )
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border border-b-0 px-3 py-1.5 text-xs font-medium transition-colors',
+        active
+          ? 'border-border bg-card text-foreground shadow-[0_-1px_0_0_var(--color-primary)]'
+          : 'border-transparent text-muted-foreground hover:bg-card/60 hover:text-foreground',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
