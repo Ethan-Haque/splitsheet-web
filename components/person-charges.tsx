@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   formatMoney,
@@ -12,6 +12,7 @@ import {
 } from '@/lib/expense-data'
 import { Button } from '@/components/ui/button'
 import { AddChargeRow } from '@/components/add-charge-row'
+import { COL, LedgerCard, RowDeleteButton } from '@/components/ledger'
 
 /** The person-to-person charges section of a person sheet. */
 export function PersonCharges({
@@ -33,8 +34,8 @@ export function PersonCharges({
 
   return (
     <>
-      <div className="mb-3 mt-8 flex items-center justify-between">
-        <div>
+      <div className="mb-3 mt-8 flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
             Person-to-person charges
           </h3>
@@ -44,14 +45,14 @@ export function PersonCharges({
           </p>
         </div>
         {!adding && (
-          <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="gap-1">
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="shrink-0 gap-1">
             <Plus className="size-4" aria-hidden />
             Add charge
           </Button>
         )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <LedgerCard>
         {adding && (
           <AddChargeRow
             data={data}
@@ -74,42 +75,62 @@ export function PersonCharges({
           const other = personById(data, c.from === person.id ? c.to : c.from)
           const owes = c.from === person.id // this person owes
           const amt = owes ? -c.amount : c.amount
+          const amount = (
+            <span
+              className={cn(
+                'font-mono tabular-nums',
+                owes ? 'text-destructive' : 'text-primary',
+              )}
+            >
+              {owes ? '' : '+'}
+              {formatMoney(amt, data.currency)}
+            </span>
+          )
+          const direction = (
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              {owes ? 'You' : other?.name}
+              <ArrowRight className="size-3.5" aria-hidden />
+              {owes ? other?.name : 'You'}
+            </span>
+          )
           return (
             <div
               key={c.id}
-              className="group flex items-center gap-3 border-b border-border px-3 py-2.5 text-sm last:border-b-0 sm:px-4"
+              className="group border-b border-border text-sm last:border-b-0"
             >
-              <span className="flex flex-1 items-center gap-2 truncate">
-                <span className="font-medium text-foreground">
+              {/* Stacked two-line row on phones */}
+              <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
+                <div className="flex items-center gap-3">
+                  <span className="flex-1 truncate font-medium text-foreground">
+                    {c.description}
+                  </span>
+                  {amount}
+                  <RowDeleteButton
+                    label={`Delete charge ${c.description}`}
+                    onClick={() => onDeleteCharge(c.id)}
+                  />
+                </div>
+                {direction}
+              </div>
+
+              {/* Single-line row on sm+ */}
+              <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
+                <span className="flex-1 truncate font-medium text-foreground">
                   {c.description}
                 </span>
-              </span>
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                {owes ? 'You' : other?.name}
-                <ArrowRight className="size-3.5" aria-hidden />
-                {owes ? other?.name : 'You'}
-              </span>
-              <span
-                className={cn(
-                  'w-24 shrink-0 text-right font-mono tabular-nums',
-                  owes ? 'text-destructive' : 'text-primary',
-                )}
-              >
-                {owes ? '' : '+'}
-                {formatMoney(amt, data.currency)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onDeleteCharge(c.id)}
-                aria-label={`Delete charge ${c.description}`}
-                className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-              </button>
+                {direction}
+                <span className={cn(COL.money, 'flex justify-end')}>
+                  {amount}
+                </span>
+                <RowDeleteButton
+                  label={`Delete charge ${c.description}`}
+                  onClick={() => onDeleteCharge(c.id)}
+                />
+              </div>
             </div>
           )
         })}
-      </div>
+      </LedgerCard>
     </>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Trash2 } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
@@ -16,6 +16,15 @@ import {
 import { BalanceAmount } from '@/components/balance-amount'
 import { PersonAvatar } from '@/components/person-avatar'
 import { AddExpenseRow } from '@/components/add-expense-row'
+import {
+  COL,
+  LedgerCard,
+  LedgerFooterRow,
+  LedgerHeaderRow,
+  RowDeleteButton,
+  SheetHeader,
+  Stat,
+} from '@/components/ledger'
 
 const DIRECTION_CAPTION = {
   up: 'gets back',
@@ -41,26 +50,32 @@ export function OverviewSheet({
   onDelete: (id: string) => void
 }) {
   const total = tripTotal(data)
+  const perPerson = data.people.length
+    ? round2(total / data.people.length)
+    : 0
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
-      <SheetHeading
+    <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
+      <SheetHeader
         title="Overview"
         subtitle="Every shared expense for the trip, split equally between the tagged travelers."
-      />
+      >
+        <Stat label="Total spent" value={formatMoney(total, data.currency)} />
+        <Stat label="Per person" value={formatMoney(perPerson, data.currency)} />
+        <Stat label="Entries" value={String(data.expenses.length)} />
+      </SheetHeader>
 
       {/* Ledger */}
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-        {/* Column header */}
-        <div className="flex items-center gap-3 border-b border-border bg-muted/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:px-4">
-          <span className="w-12 shrink-0">Date</span>
+      <LedgerCard>
+        <LedgerHeaderRow>
+          <span className={COL.date}>Date</span>
           <span className="flex-1">Description</span>
           <span className="hidden w-24 shrink-0 md:block">Category</span>
-          <span className="w-20 shrink-0">Paid by</span>
+          <span className={COL.payer}>Paid by</span>
           <span className="hidden w-28 shrink-0 lg:block">Split</span>
-          <span className="w-24 shrink-0 text-right">Amount</span>
-          <span className="w-6 shrink-0" />
-        </div>
+          <span className={COL.money}>Amount</span>
+          <span className={COL.gutter} />
+        </LedgerHeaderRow>
 
         {adding && (
           <AddExpenseRow data={data} onAdd={onAdd} onCancel={onCancelAdd} />
@@ -72,72 +87,25 @@ export function OverviewSheet({
           </p>
         )}
 
-        {data.expenses.map((e) => {
-          const payer = personById(data, e.paidBy)
-          const participantNames = e.participants
-            .map((id) => personById(data, id)?.name)
-            .filter(Boolean)
-            .join(', ')
-          return (
-            <div
-              key={e.id}
-              className="group flex items-center gap-3 border-b border-border px-3 py-2.5 text-sm transition-colors last:border-b-0 hover:bg-muted/40 sm:px-4"
-            >
-              <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">
-                {formatDate(e.date)}
-              </span>
-              <span className="flex-1 truncate font-medium text-foreground">
-                {e.description}
-              </span>
-              <span className="hidden w-24 shrink-0 md:block">
-                <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">
-                  {e.category}
-                </span>
-              </span>
-              <span className="flex w-20 shrink-0 items-center gap-1.5">
-                {payer && <PersonAvatar person={payer} size="sm" />}
-                <span className="hidden truncate text-xs text-muted-foreground xl:inline">
-                  {payer?.name}
-                </span>
-              </span>
-              <span className="hidden w-28 shrink-0 lg:flex lg:-space-x-1">
-                <span className="sr-only">Split between {participantNames}</span>
-                {data.people.map((p) => (
-                  <PersonAvatar
-                    key={p.id}
-                    person={p}
-                    size="sm"
-                    faded={!e.participants.includes(p.id)}
-                    className="ring-2 ring-card"
-                  />
-                ))}
-              </span>
-              <span className="w-24 shrink-0 text-right font-mono tabular-nums text-foreground">
-                {formatMoney(e.amount, data.currency)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onDelete(e.id)}
-                aria-label={`Delete ${e.description}`}
-                className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-              </button>
-            </div>
-          )
-        })}
+        {data.expenses.map((e) => (
+          <ExpenseRow key={e.id} data={data} expense={e} onDelete={onDelete} />
+        ))}
 
-        {/* Totals footer */}
-        <div className="flex items-center gap-3 border-t-2 border-border bg-muted/60 px-3 py-2.5 text-sm sm:px-4">
+        <LedgerFooterRow>
           <span className="flex-1 font-semibold text-foreground">
             Total spent
           </span>
-          <span className="w-24 shrink-0 text-right font-mono text-base font-semibold tabular-nums text-foreground">
+          <span
+            className={cn(
+              COL.money,
+              'font-mono text-base font-semibold tabular-nums text-foreground',
+            )}
+          >
             {formatMoney(total, data.currency)}
           </span>
-          <span className="w-6 shrink-0" />
-        </div>
-      </div>
+          <span className={COL.gutter} />
+        </LedgerFooterRow>
+      </LedgerCard>
 
       {/* Balances */}
       <SheetHeading title="Balances" className="mt-8" />
@@ -170,7 +138,7 @@ export function OverviewSheet({
 
       {/* Settlement plan */}
       <SheetHeading title="Settle up" className="mt-8" />
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <LedgerCard>
         {settlements.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
             Everyone is squared up. Nothing to settle.
@@ -206,12 +174,95 @@ export function OverviewSheet({
             )
           })
         )}
-      </div>
+      </LedgerCard>
 
       <p className="mt-3 text-xs text-muted-foreground">
         Balances include equal splits from this sheet plus any person-to-person
         charges added on the individual tabs.
       </p>
+    </div>
+  )
+}
+
+function ExpenseRow({
+  data,
+  expense: e,
+  onDelete,
+}: {
+  data: TripData
+  expense: Expense
+  onDelete: (id: string) => void
+}) {
+  const payer = personById(data, e.paidBy)
+  const participantNames = e.participants
+    .map((id) => personById(data, id)?.name)
+    .filter(Boolean)
+    .join(', ')
+
+  return (
+    <div className="group border-b border-border text-sm transition-colors last:border-b-0 hover:bg-muted/40">
+      {/* Stacked two-line row on phones */}
+      <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
+        <div className="flex items-center gap-3">
+          <span className="flex-1 truncate font-medium text-foreground">
+            {e.description}
+          </span>
+          <span className="font-mono tabular-nums text-foreground">
+            {formatMoney(e.amount, data.currency)}
+          </span>
+          <RowDeleteButton
+            label={`Delete ${e.description}`}
+            onClick={() => onDelete(e.id)}
+          />
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="font-mono">{formatDate(e.date)}</span>
+          <span aria-hidden>·</span>
+          <span className="truncate">{payer?.name}</span>
+          <span aria-hidden>·</span>
+          <span>{e.category}</span>
+        </div>
+      </div>
+
+      {/* Single-line column row on sm+ */}
+      <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
+        <span className={cn(COL.date, 'font-mono text-xs text-muted-foreground')}>
+          {formatDate(e.date)}
+        </span>
+        <span className="flex-1 truncate font-medium text-foreground">
+          {e.description}
+        </span>
+        <span className="hidden w-24 shrink-0 md:block">
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">
+            {e.category}
+          </span>
+        </span>
+        <span className={cn(COL.payer, 'flex items-center gap-1.5')}>
+          {payer && <PersonAvatar person={payer} size="sm" />}
+          <span className="hidden truncate text-xs text-muted-foreground lg:inline">
+            {payer?.name}
+          </span>
+        </span>
+        <span className="hidden w-28 shrink-0 lg:flex lg:-space-x-1">
+          <span className="sr-only">Split between {participantNames}</span>
+          {data.people.map((p) => (
+            <PersonAvatar
+              key={p.id}
+              person={p}
+              size="sm"
+              faded={!e.participants.includes(p.id)}
+              className="ring-2 ring-card"
+            />
+          ))}
+        </span>
+        <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
+          {formatMoney(e.amount, data.currency)}
+        </span>
+        <RowDeleteButton
+          label={`Delete ${e.description}`}
+          onClick={() => onDelete(e.id)}
+        />
+      </div>
     </div>
   )
 }

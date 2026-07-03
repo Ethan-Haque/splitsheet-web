@@ -1,0 +1,120 @@
+'use client'
+
+import { Trash2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+/**
+ * Shared column widths for the ledger tables so the Overview and person
+ * sheets align exactly and switching tabs doesn't shift the columns.
+ */
+export const COL = {
+  date: 'w-12 shrink-0',
+  payer: 'w-20 shrink-0 lg:w-28',
+  money: 'w-24 shrink-0 text-right',
+  gutter: 'w-6 shrink-0',
+} as const
+
+export function LedgerCard({
+  className,
+  children,
+}: {
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div
+      className={cn(
+        'overflow-hidden rounded-lg border border-border bg-card',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** Column captions; hidden below sm where rows stack into two lines. */
+export function LedgerHeaderRow({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="hidden items-center gap-3 border-b border-border bg-muted/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:flex sm:px-4">
+      {children}
+    </div>
+  )
+}
+
+export function LedgerFooterRow({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 border-t-2 border-border bg-muted/60 px-3 py-2.5 text-sm sm:px-4">
+      {children}
+    </div>
+  )
+}
+
+export function RowDeleteButton({
+  label,
+  onClick,
+}: {
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+    >
+      <Trash2 className="size-3.5" aria-hidden />
+    </button>
+  )
+}
+
+/**
+ * Header card at the top of every sheet. Both sheets use the same shell so
+ * the ledger below starts at the same height on every tab.
+ */
+export function SheetHeader({
+  leading,
+  title,
+  subtitle,
+  children,
+}: {
+  leading?: React.ReactNode
+  title: React.ReactNode
+  subtitle?: string
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="mb-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center gap-3">
+        {leading}
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-semibold text-foreground">
+            {title}
+          </h2>
+          {subtitle && (
+            <p className="text-xs text-muted-foreground">{subtitle}</p>
+          )}
+        </div>
+      </div>
+      {children && (
+        <div className="flex shrink-0 items-center justify-between gap-5 sm:justify-end">
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="text-right">
+      <div className="font-mono text-sm font-medium tabular-nums text-foreground">
+        {value}
+      </div>
+      <div className="whitespace-nowrap text-[11px] uppercase tracking-wide text-muted-foreground">
+        {label}
+      </div>
+    </div>
+  )
+}

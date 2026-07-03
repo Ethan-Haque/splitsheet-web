@@ -49,7 +49,7 @@ export function ExpenseSplitter({
         onBack={onBack}
       />
 
-      <main className="min-h-0 flex-1 overflow-y-auto">
+      <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {activePerson ? (
           <PersonSheet
             data={trip}

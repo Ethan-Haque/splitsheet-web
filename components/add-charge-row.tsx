@@ -49,19 +49,19 @@ export function AddChargeRow({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-primary/40 bg-accent/40 px-3 py-3 sm:px-4">
+    <div className="grid grid-cols-2 items-center gap-2 border-b border-primary/40 bg-accent/40 px-3 py-3 sm:flex sm:flex-wrap sm:px-4">
       <input
         autoFocus
         placeholder="What was it for?"
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         onKeyDown={submitKeys(submit, onCancel)}
-        className="min-w-40 flex-1 rounded-sm border border-input bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
+        className="col-span-2 min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring sm:min-w-40 sm:flex-1"
       />
       <select
         value={direction}
         onChange={(e) => setDirection(e.target.value as 'owe' | 'owed')}
-        className="rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+        className="min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
         aria-label="Direction"
       >
         <option value="owe">{person.name} owes</option>
@@ -70,7 +70,7 @@ export function AddChargeRow({
       <select
         value={other}
         onChange={(e) => setOther(e.target.value)}
-        className="rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+        className="min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
         aria-label="Other person"
       >
         {others.map((p) => (
@@ -85,9 +85,9 @@ export function AddChargeRow({
         onChange={setAmount}
         onSubmit={submit}
         onCancel={onCancel}
-        className="w-20"
+        className="w-20 max-sm:flex-1"
       />
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel} className="gap-1">
           <X className="size-4" aria-hidden />
         </Button>

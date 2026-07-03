@@ -20,7 +20,7 @@ export function SheetTabs({
   return (
     <nav
       aria-label="Sheets"
-      className="flex items-end gap-1 overflow-x-auto border-t border-border bg-muted/60 px-2 pt-1.5"
+      className="flex items-end gap-1 overflow-x-auto border-t border-border bg-muted/60 px-4 pb-[env(safe-area-inset-bottom)] pt-1.5 sm:px-6"
     >
       <TabButton active={activePersonId === null} onClick={() => onSelect(null)}>
         <LayoutGrid className="size-3.5 text-primary" aria-hidden />
@@ -64,7 +64,7 @@ function TabButton({
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border border-b-0 px-3 py-1.5 text-xs font-medium transition-colors',
+        'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border border-b-0 px-3 py-2 text-xs font-medium transition-colors sm:py-1.5',
         active
           ? 'border-border bg-card text-foreground shadow-[0_-1px_0_0_var(--color-primary)]'
           : 'border-transparent text-muted-foreground hover:bg-card/60 hover:text-foreground',

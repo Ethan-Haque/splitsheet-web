@@ -12,10 +12,12 @@ const STATUS_LABEL: Record<TripStatus, string> = {
   settled: 'Settled',
 }
 
-const STATUS_STYLE: Record<TripStatus, string> = {
-  active: 'bg-primary/10 text-primary',
-  upcoming: 'bg-chart-2/10 text-chart-2',
-  settled: 'bg-muted text-muted-foreground',
+/* Dot color per status; the pill itself stays solid white so the label
+   is readable over every cover gradient. */
+const STATUS_DOT: Record<TripStatus, string> = {
+  active: 'bg-primary',
+  upcoming: 'bg-chart-2',
+  settled: 'bg-zinc-400',
 }
 
 const MAX_AVATARS = 4
@@ -43,12 +45,11 @@ export function TripCard({
           )}
           aria-hidden
         />
-        <span
-          className={cn(
-            'absolute left-3 top-3 rounded-full px-2 py-0.5 text-[11px] font-medium backdrop-blur',
-            STATUS_STYLE[trip.status],
-          )}
-        >
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800 backdrop-blur">
+          <span
+            className={cn('size-1.5 rounded-full', STATUS_DOT[trip.status])}
+            aria-hidden
+          />
           {STATUS_LABEL[trip.status]}
         </span>
       </div>

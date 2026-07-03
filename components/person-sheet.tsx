@@ -11,6 +11,7 @@ import {
   totalPaidBy,
   totalShareOf,
   type DirectCharge,
+  type Expense,
   type Person,
   type Settlement,
   type TripData,
@@ -18,6 +19,13 @@ import {
 import { BalanceAmount } from '@/components/balance-amount'
 import { PersonAvatar } from '@/components/person-avatar'
 import { PersonCharges } from '@/components/person-charges'
+import {
+  COL,
+  LedgerCard,
+  LedgerHeaderRow,
+  SheetHeader,
+  Stat,
+} from '@/components/ledger'
 
 const DIRECTION_CAPTION = {
   up: 'Gets back',
@@ -49,90 +57,42 @@ export function PersonSheet({
   )
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
-      {/* Person header */}
-      <div className="mb-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <PersonAvatar person={person} size="lg" />
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">
-              {person.name}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Personal ledger — the same trip entries, showing only {person.name}
-              &apos;s share.
-            </p>
+    <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
+      <SheetHeader
+        leading={<PersonAvatar person={person} size="lg" />}
+        title={person.name}
+        subtitle={`Personal ledger — the same trip entries, showing only ${person.name}'s share.`}
+      >
+        <Stat label="Paid" value={formatMoney(paid, data.currency)} />
+        <Stat label="Owes share" value={formatMoney(share, data.currency)} />
+        <div className="text-right">
+          <BalanceAmount
+            amount={net}
+            currency={data.currency}
+            className="block text-xl font-semibold"
+          />
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            {DIRECTION_CAPTION[balanceDirection(net)]}
           </div>
         </div>
-        <div className="flex items-center gap-5">
-          <Stat label="Paid" value={formatMoney(paid, data.currency)} />
-          <Stat label="Owes share" value={formatMoney(share, data.currency)} />
-          <div className="text-right">
-            <BalanceAmount
-              amount={net}
-              currency={data.currency}
-              className="block text-2xl font-semibold"
-            />
-            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-              {DIRECTION_CAPTION[balanceDirection(net)]}
-            </div>
-          </div>
-        </div>
-      </div>
+      </SheetHeader>
 
       {/* Shared entries from this person's perspective */}
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <div className="flex items-center gap-3 border-b border-border bg-muted/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:px-4">
-          <span className="w-12 shrink-0">Date</span>
+      <LedgerCard>
+        <LedgerHeaderRow>
+          <span className={COL.date}>Date</span>
           <span className="flex-1">Description</span>
-          <span className="w-20 shrink-0">Paid by</span>
-          <span className="hidden w-24 shrink-0 text-right sm:block">Amount</span>
-          <span className="w-24 shrink-0 text-right">Your share</span>
-          <span className="w-24 shrink-0 text-right">Net</span>
-        </div>
+          <span className={COL.payer}>Paid by</span>
+          <span className={cn(COL.money, 'hidden md:block')}>Amount</span>
+          <span className={COL.money}>Your share</span>
+          <span className={COL.money}>Net</span>
+          <span className={COL.gutter} />
+        </LedgerHeaderRow>
 
-        {data.expenses.map((e) => {
-          const payer = personById(data, e.paidBy)
-          const myShare = shareOf(e, person.id)
-          const involved = e.participants.includes(person.id)
-          const iPaid = e.paidBy === person.id
-          // Effect on this person for this entry.
-          const effect = (iPaid ? e.amount : 0) - myShare
-          return (
-            <div
-              key={e.id}
-              className={cn(
-                'flex items-center gap-3 border-b border-border px-3 py-2.5 text-sm last:border-b-0 sm:px-4',
-                !involved && !iPaid && 'opacity-45',
-              )}
-            >
-              <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">
-                {formatDate(e.date)}
-              </span>
-              <span className="flex-1 truncate font-medium text-foreground">
-                {e.description}
-              </span>
-              <span className="flex w-20 shrink-0 items-center gap-1.5">
-                {payer && <PersonAvatar person={payer} size="sm" />}
-                <span className="hidden truncate text-xs text-muted-foreground xl:inline">
-                  {iPaid ? 'You' : payer?.name}
-                </span>
-              </span>
-              <span className="hidden w-24 shrink-0 text-right font-mono tabular-nums text-muted-foreground sm:block">
-                {formatMoney(e.amount, data.currency)}
-              </span>
-              <span className="w-24 shrink-0 text-right font-mono tabular-nums text-foreground">
-                {involved ? formatMoney(myShare, data.currency) : '—'}
-              </span>
-              <BalanceAmount
-                amount={effect}
-                currency={data.currency}
-                className="w-24 shrink-0 text-right"
-              />
-            </div>
-          )
-        })}
-      </div>
+        {data.expenses.map((e) => (
+          <PersonExpenseRow key={e.id} data={data} expense={e} person={person} />
+        ))}
+      </LedgerCard>
 
       <PersonCharges
         data={data}
@@ -145,7 +105,7 @@ export function PersonSheet({
       <h3 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wide text-foreground">
         {person.name}&apos;s settle-up
       </h3>
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <LedgerCard>
         {mySettlements.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
             {person.name} is all settled up.
@@ -189,19 +149,87 @@ export function PersonSheet({
             )
           })
         )}
-      </div>
+      </LedgerCard>
     </div>
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function PersonExpenseRow({
+  data,
+  expense: e,
+  person,
+}: {
+  data: TripData
+  expense: Expense
+  person: Person
+}) {
+  const payer = personById(data, e.paidBy)
+  const myShare = shareOf(e, person.id)
+  const involved = e.participants.includes(person.id)
+  const iPaid = e.paidBy === person.id
+  // Effect on this person for this entry.
+  const effect = (iPaid ? e.amount : 0) - myShare
+
   return (
-    <div className="text-right">
-      <div className="font-mono text-sm font-medium tabular-nums text-foreground">
-        {value}
+    <div
+      className={cn(
+        'border-b border-border text-sm last:border-b-0',
+        !involved && !iPaid && 'opacity-45',
+      )}
+    >
+      {/* Stacked two-line row on phones */}
+      <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
+        <div className="flex items-center gap-3">
+          <span className="flex-1 truncate font-medium text-foreground">
+            {e.description}
+          </span>
+          <BalanceAmount amount={effect} currency={data.currency} />
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="font-mono">{formatDate(e.date)}</span>
+          <span aria-hidden>·</span>
+          <span className="truncate">
+            {iPaid ? 'You' : payer?.name} paid{' '}
+            {formatMoney(e.amount, data.currency)}
+          </span>
+          <span aria-hidden>·</span>
+          <span>
+            share {involved ? formatMoney(myShare, data.currency) : '—'}
+          </span>
+        </div>
       </div>
-      <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-        {label}
+
+      {/* Single-line column row on sm+ */}
+      <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
+        <span className={cn(COL.date, 'font-mono text-xs text-muted-foreground')}>
+          {formatDate(e.date)}
+        </span>
+        <span className="flex-1 truncate font-medium text-foreground">
+          {e.description}
+        </span>
+        <span className={cn(COL.payer, 'flex items-center gap-1.5')}>
+          {payer && <PersonAvatar person={payer} size="sm" />}
+          <span className="hidden truncate text-xs text-muted-foreground lg:inline">
+            {iPaid ? 'You' : payer?.name}
+          </span>
+        </span>
+        <span
+          className={cn(
+            COL.money,
+            'hidden font-mono tabular-nums text-muted-foreground md:block',
+          )}
+        >
+          {formatMoney(e.amount, data.currency)}
+        </span>
+        <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
+          {involved ? formatMoney(myShare, data.currency) : '—'}
+        </span>
+        <BalanceAmount
+          amount={effect}
+          currency={data.currency}
+          className={COL.money}
+        />
+        <span className={COL.gutter} />
       </div>
     </div>
   )

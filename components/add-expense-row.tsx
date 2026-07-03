@@ -65,12 +65,13 @@ export function AddExpenseRow({
   return (
     <div className="border-b border-primary/40 bg-accent/40">
       <div className="flex flex-col gap-3 px-3 py-3 sm:px-4">
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Stacks into a 2-column grid on phones; single wrap line on sm+. */}
+        <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+            className="min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
           />
           <input
             autoFocus
@@ -78,7 +79,7 @@ export function AddExpenseRow({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             onKeyDown={submitKeys(submit, onCancel)}
-            className="min-w-40 flex-1 rounded-sm border border-input bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
+            className="order-first col-span-2 min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring sm:order-none sm:min-w-40 sm:flex-1"
           />
           <select
             value={category}
@@ -96,7 +97,7 @@ export function AddExpenseRow({
             <select
               value={paidBy}
               onChange={(e) => setPaidBy(e.target.value)}
-              className="bg-transparent text-foreground outline-none"
+              className="bg-transparent text-foreground outline-none max-sm:flex-1"
               aria-label="Paid by"
             >
               {data.people.map((p) => (
@@ -112,6 +113,7 @@ export function AddExpenseRow({
             onChange={setAmount}
             onSubmit={submit}
             onCancel={onCancel}
+            className="max-sm:flex-1"
           />
         </div>
 
