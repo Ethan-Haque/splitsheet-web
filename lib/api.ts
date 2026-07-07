@@ -1,0 +1,111 @@
+import type { DirectCharge, Expense, Person } from '@/lib/expense-data'
+import type { Trip, TripStatus } from '@/lib/trips-data'
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+
+/** A non-2xx response, carrying the backend's `{ error, fields }` payload. */
+export class ApiError extends Error {
+  status: number
+  /** Per-field validation messages, keyed like `email` or `2.amount`. */
+  fields?: Record<string, string>
+
+  constructor(status: number, message: string, fields?: Record<string, string>) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.fields = fields
+  }
+}
+
+export function errorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message
+  return 'Something went wrong'
+}
+
+export type AuthUser = { id: string; email: string; displayName: string }
+
+async function request<T>(
+  path: string,
+  init: { method?: string; json?: unknown } = {},
+): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: init.method ?? 'GET',
+      credentials: 'include',
+      headers: init.json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+    })
+  } catch {
+    throw new ApiError(0, 'Cannot reach the server. Is the API running?')
+  }
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`
+    let fields: Record<string, string> | undefined
+    try {
+      const body: unknown = await res.json()
+      if (body && typeof body === 'object') {
+        const { error, fields: f } = body as { error?: string; fields?: Record<string, string> }
+        if (typeof error === 'string') message = error
+        fields = f
+      }
+    } catch {
+      // Non-JSON error body; keep the generic message.
+    }
+    if (res.status === 401) {
+      // Lets the auth provider sign the UI out when a session expires mid-use.
+      window.dispatchEvent(new Event('api:unauthorized'))
+    }
+    throw new ApiError(res.status, message, fields)
+  }
+
+  if (res.status === 204) return undefined as T
+  return (await res.json()) as T
+}
+
+export type NewExpense = Omit<Expense, 'id'>
+export type NewCharge = Omit<DirectCharge, 'id'>
+export type NewTrip = {
+  name: string
+  location?: string
+  startDate?: string
+  endDate?: string
+  status?: TripStatus
+  cover?: string
+  currencyCode?: string
+  ghostMembers?: { name: string; color?: number }[]
+}
+export type TripPatch = Partial<
+  Pick<Trip, 'name' | 'location' | 'startDate' | 'endDate' | 'status' | 'cover'>
+>
+
+export const api = {
+  me: () => request<AuthUser>('/api/auth/me'),
+  register: (body: { email: string; password: string; displayName: string }) =>
+    request<AuthUser>('/api/auth/register', { method: 'POST', json: body }),
+  login: (body: { email: string; password: string }) =>
+    request<AuthUser>('/api/auth/login', { method: 'POST', json: body }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+
+  listTrips: () => request<Trip[]>('/api/trips'),
+  createTrip: (body: NewTrip) => request<Trip>('/api/trips', { method: 'POST', json: body }),
+  updateTrip: (tripId: string, body: TripPatch) =>
+    request<Trip>(`/api/trips/${tripId}`, { method: 'PATCH', json: body }),
+  deleteTrip: (tripId: string) => request<void>(`/api/trips/${tripId}`, { method: 'DELETE' }),
+
+  addMember: (tripId: string, body: { name: string; color?: number }) =>
+    request<Person>(`/api/trips/${tripId}/members`, { method: 'POST', json: body }),
+
+  addExpense: (tripId: string, body: NewExpense) =>
+    request<Expense>(`/api/trips/${tripId}/expenses`, { method: 'POST', json: body }),
+  addExpenses: (tripId: string, body: NewExpense[]) =>
+    request<Expense[]>(`/api/trips/${tripId}/expenses/bulk`, { method: 'POST', json: body }),
+  deleteExpense: (tripId: string, expenseId: string) =>
+    request<void>(`/api/trips/${tripId}/expenses/${expenseId}`, { method: 'DELETE' }),
+
+  addCharge: (tripId: string, body: NewCharge) =>
+    request<DirectCharge>(`/api/trips/${tripId}/charges`, { method: 'POST', json: body }),
+  deleteCharge: (tripId: string, chargeId: string) =>
+    request<void>(`/api/trips/${tripId}/charges/${chargeId}`, { method: 'DELETE' }),
+}
