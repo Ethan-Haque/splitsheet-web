@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { AuthScreen } from '@/components/auth-screen'
 import { Dashboard } from '@/components/dashboard'
 import { ExpenseSplitter } from '@/components/expense-splitter'
+import { LegacyImportPrompt } from '@/components/legacy-import-prompt'
 import { AuthProvider, useAuth } from '@/lib/auth-store'
 import { TripsProvider, useTrips } from '@/lib/trips-store'
 import { tripById } from '@/lib/trips-data'
@@ -26,6 +27,7 @@ function AuthGate() {
   return (
     <TripsProvider>
       <Shell />
+      <LegacyImportPrompt />
     </TripsProvider>
   )
 }
