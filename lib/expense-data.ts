@@ -5,6 +5,8 @@ export type Person = {
   id: string
   name: string
   color: ChartColor
+  /** Account id of the linked user; null/absent for ghost members. */
+  userId?: string | null
 }
 
 export type Expense = {

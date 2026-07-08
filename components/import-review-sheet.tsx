@@ -14,7 +14,7 @@ import {
   type Expense,
   type TripData,
 } from '@/lib/expense-data'
-import { CURRENT_USER_ID } from '@/lib/trips-data'
+import { useCurrentUser } from '@/lib/auth-store'
 import {
   duplicateKey,
   type StatementParseResult,
@@ -41,7 +41,7 @@ export function ImportReviewSheet({
 }: {
   data: TripData
   result: StatementParseResult
-  onConfirm: (expenses: Expense[]) => void
+  onConfirm: (expenses: Expense[]) => void | Promise<void>
   onCancel: () => void
 }) {
   if (!result.ok || result.rows.length === 0) {
@@ -102,7 +102,7 @@ function Review({
   data: TripData
   rows: StatementRow[]
   skipped: number
-  onConfirm: (expenses: Expense[]) => void
+  onConfirm: (expenses: Expense[]) => void | Promise<void>
   onCancel: () => void
 }) {
   const existingKeys = useMemo(
@@ -128,15 +128,18 @@ function Review({
   const [categories, setCategories] = useState<Category[]>(() =>
     rows.map((r) => r.category),
   )
+  const user = useCurrentUser()
   const [paidBy, setPaidBy] = useState(
     () =>
-      data.people.find((p) => p.id === CURRENT_USER_ID)?.id ??
+      data.people.find((p) => p.userId === user.id)?.id ??
       data.people[0]?.id ??
       '',
   )
   const [participants, setParticipants] = useState<string[]>(
     data.people.map((p) => p.id),
   )
+
+  const [saving, setSaving] = useState(false)
 
   const selectedCount = checked.filter(Boolean).length
   const allSelected = selectedCount === rows.length
@@ -157,25 +160,30 @@ function Review({
     )
   }
 
-  function confirm() {
-    if (!valid) return
-    onConfirm(
-      rows.flatMap((r, i) =>
-        checked[i]
-          ? [
-              {
-                id: uid('e'),
-                date: r.date,
-                description: r.description,
-                category: categories[i],
-                paidBy,
-                amount: r.amount,
-                participants,
-              },
-            ]
-          : [],
-      ),
-    )
+  async function confirm() {
+    if (!valid || saving) return
+    setSaving(true)
+    try {
+      await onConfirm(
+        rows.flatMap((r, i) =>
+          checked[i]
+            ? [
+                {
+                  id: uid('e'),
+                  date: r.date,
+                  description: r.description,
+                  category: categories[i],
+                  paidBy,
+                  amount: r.amount,
+                  participants,
+                },
+              ]
+            : [],
+        ),
+      )
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -416,9 +424,16 @@ function Review({
           <X className="size-4" aria-hidden />
           Cancel
         </Button>
-        <Button size="sm" onClick={confirm} disabled={!valid} className="gap-1">
+        <Button
+          size="sm"
+          onClick={confirm}
+          disabled={!valid || saving}
+          className="gap-1"
+        >
           <Check className="size-4" aria-hidden />
-          Import {selectedCount} {selectedCount === 1 ? 'expense' : 'expenses'}
+          {saving
+            ? 'Importing…'
+            : `Import ${selectedCount} ${selectedCount === 1 ? 'expense' : 'expenses'}`}
         </Button>
       </div>
     </div>

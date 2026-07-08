@@ -1,15 +1,17 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Plus, Search, Table2 } from 'lucide-react'
+import { LogOut, Plus, Search, Table2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { errorMessage } from '@/lib/api'
+import { useAuth, useCurrentUser } from '@/lib/auth-store'
 import { formatMoney } from '@/lib/expense-data'
 import { useTrips } from '@/lib/trips-store'
 import { PersonAvatar } from '@/components/person-avatar'
 import { TripCard } from '@/components/trip-card'
 import {
-  CURRENT_USER_NAME,
+  memberIdForUser,
   recentActivity,
   summarize,
   type TripStatus,
@@ -30,8 +32,11 @@ export function Dashboard({
   onOpenTrip: (tripId: string) => void
 }) {
   const { trips, createTrip } = useTrips()
+  const user = useCurrentUser()
+  const { logout } = useAuth()
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
+  const [creating, setCreating] = useState(false)
 
   const activity = useMemo(() => recentActivity(trips, 6), [trips])
 
@@ -39,12 +44,24 @@ export function Dashboard({
     let owed = 0
     let owe = 0
     for (const trip of trips) {
-      const b = summarize(trip).balance
+      const b = summarize(trip, memberIdForUser(trip, user.id)).balance
       if (b > 0) owed += b
       else owe += b
     }
     return { owed, owe: Math.abs(owe), net: owed + owe }
-  }, [trips])
+  }, [trips, user.id])
+
+  async function newTrip() {
+    if (creating) return
+    setCreating(true)
+    try {
+      onOpenTrip(await createTrip())
+    } catch (err) {
+      window.alert(errorMessage(err))
+    } finally {
+      setCreating(false)
+    }
+  }
 
   const visibleTrips = useMemo(() => {
     return trips
@@ -87,11 +104,19 @@ export function Dashboard({
 
           <span
             className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chart-1 text-sm font-semibold text-white"
-            title={CURRENT_USER_NAME}
-            aria-label={`Signed in as ${CURRENT_USER_NAME}`}
+            title={user.displayName}
+            aria-label={`Signed in as ${user.displayName}`}
           >
-            {CURRENT_USER_NAME.slice(0, 1)}
+            {user.displayName.slice(0, 1).toUpperCase()}
           </span>
+          <button
+            onClick={() => logout().catch(() => {})}
+            aria-label="Sign out"
+            title="Sign out"
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <LogOut className="size-4" aria-hidden />
+          </button>
         </div>
       </header>
 
@@ -100,18 +125,19 @@ export function Dashboard({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground text-balance sm:text-3xl">
-              Welcome back, {CURRENT_USER_NAME}
+              Welcome back, {user.displayName}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {trips.length} trips · here&apos;s where your money stands.
             </p>
           </div>
           <Button
-            onClick={() => onOpenTrip(createTrip())}
+            onClick={newTrip}
+            disabled={creating}
             className="gap-1.5 self-start sm:self-auto"
           >
             <Plus className="size-4" aria-hidden />
-            New trip
+            {creating ? 'Creating…' : 'New trip'}
           </Button>
         </div>
 

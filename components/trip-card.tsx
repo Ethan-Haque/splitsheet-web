@@ -2,8 +2,15 @@
 
 import { ArrowRight, MapPin, Receipt, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useCurrentUser } from '@/lib/auth-store'
 import { formatMoney } from '@/lib/expense-data'
-import { formatRange, summarize, type Trip, type TripStatus } from '@/lib/trips-data'
+import {
+  formatRange,
+  memberIdForUser,
+  summarize,
+  type Trip,
+  type TripStatus,
+} from '@/lib/trips-data'
 import { PersonAvatar } from '@/components/person-avatar'
 
 const STATUS_LABEL: Record<TripStatus, string> = {
@@ -29,7 +36,8 @@ export function TripCard({
   trip: Trip
   onOpen: (id: string) => void
 }) {
-  const s = summarize(trip)
+  const user = useCurrentUser()
+  const s = summarize(trip, memberIdForUser(trip, user.id))
   const owed = s.balance >= 0
 
   return (

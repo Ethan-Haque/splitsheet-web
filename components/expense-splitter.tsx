@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { errorMessage } from '@/lib/api'
 import { computeBalances, computeSettlements } from '@/lib/expense-data'
 import { parseStatement, type StatementParseResult } from '@/lib/csv-import'
 import { useTrip } from '@/lib/trips-store'
@@ -54,6 +55,11 @@ export function ExpenseSplitter({
     ? trip.people.find((p) => p.id === activePersonId)
     : undefined
 
+  /** Fire-and-forget a store mutation, surfacing API failures. */
+  function run(mutation: Promise<void>) {
+    mutation.catch((err) => window.alert(errorMessage(err)))
+  }
+
   return (
     <div className="flex h-dvh flex-col bg-background">
       <SpreadsheetToolbar
@@ -69,9 +75,13 @@ export function ExpenseSplitter({
           <ImportReviewSheet
             data={trip}
             result={importReview}
-            onConfirm={(expenses) => {
-              actions.addExpenses(expenses)
-              setImportReview(null)
+            onConfirm={async (expenses) => {
+              try {
+                await actions.addExpenses(expenses)
+                setImportReview(null)
+              } catch (err) {
+                window.alert(errorMessage(err))
+              }
             }}
             onCancel={() => setImportReview(null)}
           />
@@ -81,8 +91,8 @@ export function ExpenseSplitter({
             person={activePerson}
             balances={balances}
             settlements={settlements}
-            onAddCharge={actions.addCharge}
-            onDeleteCharge={actions.deleteCharge}
+            onAddCharge={(c) => run(actions.addCharge(c))}
+            onDeleteCharge={(id) => run(actions.deleteCharge(id))}
           />
         ) : (
           <OverviewSheet
@@ -90,12 +100,16 @@ export function ExpenseSplitter({
             balances={balances}
             settlements={settlements}
             adding={adding}
-            onAdd={(e) => {
-              actions.addExpense(e)
-              setAdding(false)
+            onAdd={async (e) => {
+              try {
+                await actions.addExpense(e)
+                setAdding(false)
+              } catch (err) {
+                window.alert(errorMessage(err))
+              }
             }}
             onCancelAdd={() => setAdding(false)}
-            onDelete={actions.deleteExpense}
+            onDelete={(id) => run(actions.deleteExpense(id))}
           />
         )}
       </main>

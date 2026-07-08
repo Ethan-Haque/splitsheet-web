@@ -2,157 +2,166 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
-  useReducer,
+  useRef,
+  useState,
 } from 'react'
 import type { DirectCharge, Expense } from '@/lib/expense-data'
-import { createEmptyTrip, DEMO_TRIPS, type Trip } from '@/lib/trips-data'
+import { COVER_GRADIENTS, type Trip } from '@/lib/trips-data'
+import { api, errorMessage, type NewCharge, type NewExpense } from '@/lib/api'
 
-/** Bump the version on schema changes; old data is abandoned and reseeded. */
-const STORAGE_KEY = 'splitsheet.trips.v1'
+/** Trailing delay before a rename is PATCHed (the input fires per keystroke). */
+const RENAME_DEBOUNCE_MS = 500
 
-type TripsState = {
-  trips: Trip[]
-  /** False until localStorage has been read; persisting before that would
-      let the demo seed clobber stored trips. */
-  hydrated: boolean
+/** Ghost companions added to a fresh trip so there's a crew to split with. */
+const DEFAULT_GHOSTS = [
+  { name: 'Leo', color: 2 },
+  { name: 'Priya', color: 3 },
+  { name: 'Sam', color: 4 },
+  { name: 'Noah', color: 5 },
+]
+
+/** Request bodies for creates: the client-generated id stays behind. */
+function expenseBody(e: Expense): NewExpense {
+  const { date, description, category, paidBy, amount, participants } = e
+  return { date, description, category, paidBy, amount, participants }
 }
 
-type TripsAction =
-  | { type: 'hydrate'; trips: Trip[] | null }
-  | { type: 'createTrip'; trip: Trip }
-  | { type: 'renameTrip'; tripId: string; name: string }
-  | { type: 'addExpense'; tripId: string; expense: Expense }
-  | { type: 'addExpenses'; tripId: string; expenses: Expense[] }
-  | { type: 'deleteExpense'; tripId: string; expenseId: string }
-  | { type: 'addCharge'; tripId: string; charge: DirectCharge }
-  | { type: 'deleteCharge'; tripId: string; chargeId: string }
-
-function updateTrip(
-  state: TripsState,
-  tripId: string,
-  update: (trip: Trip) => Trip,
-): TripsState {
-  return {
-    ...state,
-    trips: state.trips.map((t) => (t.id === tripId ? update(t) : t)),
-  }
-}
-
-function tripsReducer(state: TripsState, action: TripsAction): TripsState {
-  switch (action.type) {
-    case 'hydrate':
-      return { trips: action.trips ?? state.trips, hydrated: true }
-    case 'createTrip':
-      return { ...state, trips: [action.trip, ...state.trips] }
-    case 'renameTrip':
-      return updateTrip(state, action.tripId, (t) => ({
-        ...t,
-        name: action.name,
-      }))
-    case 'addExpense':
-      return updateTrip(state, action.tripId, (t) => ({
-        ...t,
-        expenses: [...t.expenses, action.expense],
-      }))
-    case 'addExpenses':
-      return updateTrip(state, action.tripId, (t) => ({
-        ...t,
-        expenses: [...t.expenses, ...action.expenses],
-      }))
-    case 'deleteExpense':
-      return updateTrip(state, action.tripId, (t) => ({
-        ...t,
-        expenses: t.expenses.filter((e) => e.id !== action.expenseId),
-      }))
-    case 'addCharge':
-      return updateTrip(state, action.tripId, (t) => ({
-        ...t,
-        charges: [...t.charges, action.charge],
-      }))
-    case 'deleteCharge':
-      return updateTrip(state, action.tripId, (t) => ({
-        ...t,
-        charges: t.charges.filter((c) => c.id !== action.chargeId),
-      }))
-  }
-}
-
-function loadStoredTrips(): Trip[] | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed) || parsed.length === 0) return null
-    const isTrip = (t: unknown): t is Trip =>
-      typeof t === 'object' &&
-      t !== null &&
-      typeof (t as Trip).id === 'string' &&
-      Array.isArray((t as Trip).people) &&
-      Array.isArray((t as Trip).expenses) &&
-      Array.isArray((t as Trip).charges)
-    return parsed.every(isTrip) ? parsed : null
-  } catch {
-    return null
-  }
+function chargeBody(c: DirectCharge): NewCharge {
+  const { from, to, description, amount } = c
+  return { from, to, description, amount }
 }
 
 type TripsContextValue = {
   trips: Trip[]
-  /** Creates an empty trip and returns its id. */
-  createTrip: () => string
+  /** False until the first GET /api/trips has resolved. */
+  loaded: boolean
+  /** Message from a failed initial load; retry with reloadTrips. */
+  loadError: string | null
+  /** Creates an empty trip on the server and returns its id. */
+  createTrip: () => Promise<string>
   renameTrip: (tripId: string, name: string) => void
-  addExpense: (tripId: string, expense: Expense) => void
-  addExpenses: (tripId: string, expenses: Expense[]) => void
-  deleteExpense: (tripId: string, expenseId: string) => void
-  addCharge: (tripId: string, charge: DirectCharge) => void
-  deleteCharge: (tripId: string, chargeId: string) => void
+  addExpense: (tripId: string, expense: Expense) => Promise<void>
+  addExpenses: (tripId: string, expenses: Expense[]) => Promise<void>
+  deleteExpense: (tripId: string, expenseId: string) => Promise<void>
+  addCharge: (tripId: string, charge: DirectCharge) => Promise<void>
+  deleteCharge: (tripId: string, chargeId: string) => Promise<void>
+  /** Re-fetches all trips (used after the legacy-localStorage import). */
+  reloadTrips: () => Promise<void>
 }
 
 const TripsContext = createContext<TripsContextValue | null>(null)
 
 export function TripsProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(tripsReducer, {
-    trips: DEMO_TRIPS,
-    hydrated: false,
-  })
+  const [trips, setTrips] = useState<Trip[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const renameTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
-  // Server render and first client render both show the demo seed (no
-  // hydration mismatch); stored trips swap in right after mount.
-  useEffect(() => {
-    dispatch({ type: 'hydrate', trips: loadStoredTrips() })
+  const reloadTrips = useCallback(async () => {
+    try {
+      setTrips(await api.listTrips())
+      setLoadError(null)
+    } catch (err) {
+      setLoadError(errorMessage(err))
+      throw err
+    }
   }, [])
 
   useEffect(() => {
-    if (state.hydrated) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.trips))
+    let cancelled = false
+    api
+      .listTrips()
+      .then((loaded) => {
+        if (cancelled) return
+        setTrips(loaded)
+        setLoadError(null)
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(errorMessage(err))
+      })
+    return () => {
+      cancelled = true
     }
-  }, [state])
+  }, [])
+
+  const patchTrip = useCallback(
+    (tripId: string, update: (trip: Trip) => Trip) => {
+      setTrips((prev) =>
+        prev ? prev.map((t) => (t.id === tripId ? update(t) : t)) : prev,
+      )
+    },
+    [],
+  )
 
   const value = useMemo<TripsContextValue>(
     () => ({
-      trips: state.trips,
-      createTrip: () => {
-        const trip = createEmptyTrip(state.trips.length)
-        dispatch({ type: 'createTrip', trip })
+      trips: trips ?? [],
+      loaded: trips !== null,
+      loadError,
+      reloadTrips,
+      createTrip: async () => {
+        const today = new Date().toISOString().slice(0, 10)
+        const trip = await api.createTrip({
+          name: 'Untitled trip',
+          location: 'Somewhere new',
+          startDate: today,
+          endDate: today,
+          status: 'upcoming',
+          cover: COVER_GRADIENTS[(trips?.length ?? 0) % COVER_GRADIENTS.length],
+          ghostMembers: DEFAULT_GHOSTS,
+        })
+        setTrips((prev) => [trip, ...(prev ?? [])])
         return trip.id
       },
-      renameTrip: (tripId, name) =>
-        dispatch({ type: 'renameTrip', tripId, name }),
-      addExpense: (tripId, expense) =>
-        dispatch({ type: 'addExpense', tripId, expense }),
-      addExpenses: (tripId, expenses) =>
-        dispatch({ type: 'addExpenses', tripId, expenses }),
-      deleteExpense: (tripId, expenseId) =>
-        dispatch({ type: 'deleteExpense', tripId, expenseId }),
-      addCharge: (tripId, charge) =>
-        dispatch({ type: 'addCharge', tripId, charge }),
-      deleteCharge: (tripId, chargeId) =>
-        dispatch({ type: 'deleteCharge', tripId, chargeId }),
+      renameTrip: (tripId, name) => {
+        // The name updates locally per keystroke; the PATCH trails behind.
+        patchTrip(tripId, (t) => ({ ...t, name }))
+        const timers = renameTimers.current
+        clearTimeout(timers.get(tripId))
+        timers.set(
+          tripId,
+          setTimeout(() => {
+            timers.delete(tripId)
+            const trimmed = name.trim()
+            if (!trimmed) return // the server rejects empty names
+            api.updateTrip(tripId, { name: trimmed }).catch((err) => {
+              console.error('Failed to save trip name', err)
+            })
+          }, RENAME_DEBOUNCE_MS),
+        )
+      },
+      addExpense: async (tripId, expense) => {
+        const created = await api.addExpense(tripId, expenseBody(expense))
+        patchTrip(tripId, (t) => ({ ...t, expenses: [...t.expenses, created] }))
+      },
+      addExpenses: async (tripId, expenses) => {
+        if (expenses.length === 0) return
+        const created = await api.addExpenses(tripId, expenses.map(expenseBody))
+        patchTrip(tripId, (t) => ({ ...t, expenses: [...t.expenses, ...created] }))
+      },
+      deleteExpense: async (tripId, expenseId) => {
+        await api.deleteExpense(tripId, expenseId)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          expenses: t.expenses.filter((e) => e.id !== expenseId),
+        }))
+      },
+      addCharge: async (tripId, charge) => {
+        const created = await api.addCharge(tripId, chargeBody(charge))
+        patchTrip(tripId, (t) => ({ ...t, charges: [...t.charges, created] }))
+      },
+      deleteCharge: async (tripId, chargeId) => {
+        await api.deleteCharge(tripId, chargeId)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          charges: t.charges.filter((c) => c.id !== chargeId),
+        }))
+      },
     }),
-    [state.trips],
+    [trips, loadError, reloadTrips, patchTrip],
   )
 
   return <TripsContext.Provider value={value}>{children}</TripsContext.Provider>
