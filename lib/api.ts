@@ -83,6 +83,8 @@ export type NewTrip = {
 /** Either a ghost by name or a linked member by (friend) user id. */
 export type NewMember = { name: string; color?: number } | { userId: string; color?: number }
 export type InviteCode = { code: string; expiresAt: string | null }
+/** Public invite-link preview: enough to greet the invitee, nothing more. */
+export type InvitePreview = { tripName: string; expiresAt: string | null }
 export type TripPatch = Partial<
   Pick<Trip, 'name' | 'location' | 'startDate' | 'endDate' | 'status' | 'cover'>
 >
@@ -121,6 +123,8 @@ export const api = {
     tripId: string,
     body: { expiresInDays?: number; claimMemberId?: string } = {},
   ) => request<InviteCode>(`/api/trips/${tripId}/invites`, { method: 'POST', json: body }),
+  previewInvite: (code: string) =>
+    request<InvitePreview>(`/api/invites/${encodeURIComponent(code)}`),
   acceptInvite: (code: string) =>
     request<Trip>(`/api/invites/${encodeURIComponent(code)}/accept`, { method: 'POST' }),
 

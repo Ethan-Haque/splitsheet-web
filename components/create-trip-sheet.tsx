@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ArrowLeft, Check, Copy, Mail, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { api, ApiError, errorMessage } from '@/lib/api'
+import { copyText, INVITE_EXPIRY_DAYS, inviteUrl } from '@/lib/invites'
 import { useFriends } from '@/lib/friends-store'
 import { useTrips } from '@/lib/trips-store'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -17,9 +18,6 @@ import {
 
 const INPUT_CLASS =
   'w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring'
-
-/** Codes outlive the sheet; a month is enough for "paste this in our chat". */
-const INVITE_EXPIRY_DAYS = 30
 
 /** A person on the trip who has no account: a plain name, or an email invite. */
 type OtherMember = { name: string; inviteEmail?: string }
@@ -292,10 +290,7 @@ function InviteStepScreen({
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null)
 
   function copy(email: string, code: string) {
-    navigator.clipboard
-      .writeText(code)
-      .then(() => setCopiedEmail(email))
-      .catch(() => {})
+    void copyText(inviteUrl(code)).then((ok) => ok && setCopiedEmail(email))
   }
 
   return (
@@ -310,8 +305,8 @@ function InviteStepScreen({
         <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
           <p className="text-sm text-foreground">
             <span className="font-medium">{step.tripName}</span> is ready. Each
-            code below lets that person claim their spot — expense history
-            included. Codes expire in {INVITE_EXPIRY_DAYS} days.
+            link below lets that person claim their spot — expense history
+            included. Links expire in {INVITE_EXPIRY_DAYS} days.
           </p>
 
           <div className="mt-4 flex flex-col gap-4">
@@ -320,17 +315,17 @@ function InviteStepScreen({
                 <p className="text-xs font-medium text-foreground">{inv.email}</p>
                 {inv.code === null ? (
                   <p className="mt-1 text-xs text-destructive">
-                    Couldn&apos;t create a code — invite them later from the
-                    trip&apos;s People sheet.
+                    Couldn&apos;t create an invite link — invite them later from
+                    the trip&apos;s People sheet.
                   </p>
                 ) : (
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <input
                       readOnly
-                      value={inv.code}
+                      value={inviteUrl(inv.code)}
                       onFocus={(e) => e.target.select()}
-                      aria-label={`Invite code for ${inv.email}`}
-                      className="w-full max-w-[16rem] rounded-md border border-border bg-muted/60 px-3 py-1.5 font-mono text-xs text-foreground outline-none"
+                      aria-label={`Invite link for ${inv.email}`}
+                      className="w-full max-w-md rounded-md border border-border bg-muted/60 px-3 py-1.5 font-mono text-xs text-foreground outline-none"
                     />
                     <Button
                       variant="ghost"
@@ -342,7 +337,7 @@ function InviteStepScreen({
                       {copiedEmail === inv.email ? 'Copied' : 'Copy'}
                     </Button>
                     <a
-                      href={inviteMailto(inv.email, step.tripName, inv.code)}
+                      href={inviteMailto(inv.email, step.tripName, inviteUrl(inv.code))}
                       className={cn(
                         buttonVariants({ variant: 'outline', size: 'sm' }),
                         'gap-1',

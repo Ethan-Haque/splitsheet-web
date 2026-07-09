@@ -11,9 +11,16 @@ const INPUT_CLASS =
 
 type Mode = 'login' | 'register'
 
-export function AuthScreen() {
+export function AuthScreen({
+  banner,
+  defaultMode = 'login',
+}: {
+  /** Shown between the logo and the form, e.g. an invite greeting. */
+  banner?: React.ReactNode
+  defaultMode?: Mode
+} = {}) {
   const { login, register } = useAuth()
-  const [mode, setMode] = useState<Mode>('login')
+  const [mode, setMode] = useState<Mode>(defaultMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -58,6 +65,8 @@ export function AuthScreen() {
             Splitsheet
           </span>
         </div>
+
+        {banner}
 
         <form
           onSubmit={submit}

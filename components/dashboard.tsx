@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { LogOut, Plus, Search, Table2, Ticket, UserPlus, X } from 'lucide-react'
+import { Link, LogOut, Plus, Search, Table2, UserPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ApiError, errorMessage } from '@/lib/api'
+import { parseInviteInput } from '@/lib/invites'
 import { useAuth, useCurrentUser } from '@/lib/auth-store'
 import { formatMoney, type ChartColor } from '@/lib/expense-data'
 import { useFriends } from '@/lib/friends-store'
@@ -130,8 +131,8 @@ export function Dashboard({
               aria-expanded={joining}
               className="gap-1.5"
             >
-              <Ticket className="size-4" aria-hidden />
-              Join with code
+              <Link className="size-4" aria-hidden />
+              Join with link
             </Button>
             <Button onClick={onCreateTrip} className="gap-1.5">
               <Plus className="size-4" aria-hidden />
@@ -256,16 +257,16 @@ function JoinTripRow({
   const [error, setError] = useState<string | null>(null)
 
   async function join() {
-    const trimmed = code.trim()
-    if (!trimmed || busy) return
+    const parsed = parseInviteInput(code)
+    if (!parsed || busy) return
     setBusy(true)
     setError(null)
     try {
-      await onJoin(trimmed)
+      await onJoin(parsed)
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 404
-          ? "That code doesn't work or has expired."
+          ? "That invite link doesn't work or has expired."
           : errorMessage(err),
       )
       setBusy(false)
@@ -280,8 +281,8 @@ function JoinTripRow({
           value={code}
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={submitKeys(join, onClose)}
-          placeholder="Paste an invite code"
-          aria-label="Invite code"
+          placeholder="Paste an invite link or code"
+          aria-label="Invite link or code"
           className="w-full max-w-xs rounded-md border border-border bg-background px-3 py-1.5 font-mono text-sm text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground focus:border-ring"
         />
         <Button size="sm" onClick={join} disabled={busy || code.trim() === ''}>

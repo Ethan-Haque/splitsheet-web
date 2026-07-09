@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Copy, Mail, Plus, Ticket, X } from 'lucide-react'
+import { Copy, Link, Mail, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { api, errorMessage, type Friend, type InviteCode } from '@/lib/api'
+import { copyText, INVITE_EXPIRY_DAYS, inviteUrl } from '@/lib/invites'
 import { useCurrentUser } from '@/lib/auth-store'
 import { useFriends } from '@/lib/friends-store'
 import type { Person, TripData } from '@/lib/expense-data'
@@ -15,9 +16,6 @@ import {
   inviteMailto,
   inviteMemberName,
 } from '@/components/add-person-input'
-
-/** Codes outlive the sheet; a month is enough for "paste this in our chat". */
-const INVITE_EXPIRY_DAYS = 30
 
 type MintedInvite = InviteCode & { forName?: string; forEmail?: string }
 
@@ -75,13 +73,9 @@ export function PeopleSheet({
       ...(claimMember ? { claimMemberId: claimMember.id } : {}),
     })
     setInvite({ ...minted, forName: claimMember?.name, forEmail })
-    setCopied(false)
-    try {
-      await navigator.clipboard.writeText(minted.code)
-      setCopied(true)
-    } catch {
-      // Clipboard needs a secure context; the code stays visible below.
-    }
+    // If the clipboard is unavailable (non-secure context), the link stays
+    // visible below.
+    setCopied(await copyText(inviteUrl(minted.code)))
   }
 
   function addFriendMember(friend: Friend) {
@@ -93,7 +87,7 @@ export function PeopleSheet({
     })
   }
 
-  /** Adds a no-account member for `email` and mints their claim code. */
+  /** Adds a no-account member for `email` and mints their claim link. */
   function inviteByEmail(email: string) {
     return withBusy(async () => {
       const member = await onAddMember({
@@ -108,10 +102,7 @@ export function PeopleSheet({
 
   function copyInvite() {
     if (!invite) return
-    navigator.clipboard
-      .writeText(invite.code)
-      .then(() => setCopied(true))
-      .catch(() => {})
+    void copyText(inviteUrl(invite.code)).then((ok) => ok && setCopied(true))
   }
 
   return (
@@ -145,9 +136,9 @@ export function PeopleSheet({
                   disabled={busy}
                   onClick={() => void run(() => mint(p))}
                   className="gap-1"
-                  title={`Create a code ${p.name} can redeem to claim this spot`}
+                  title={`Create a link ${p.name} can open to claim this spot`}
                 >
-                  <Ticket className="size-3.5" aria-hidden />
+                  <Link className="size-3.5" aria-hidden />
                   <span className="hidden sm:inline">Invite to claim</span>
                   <span className="sm:hidden">Invite</span>
                 </Button>
@@ -225,17 +216,17 @@ export function PeopleSheet({
             onClick={() => void run(() => mint())}
             className="gap-1"
           >
-            <Ticket className="size-3.5" aria-hidden />
-            Create invite code
+            <Link className="size-3.5" aria-hidden />
+            Create invite link
           </Button>
           {invite && (
             <>
               <input
                 readOnly
-                value={invite.code}
+                value={inviteUrl(invite.code)}
                 onFocus={(e) => e.target.select()}
-                aria-label="Invite code"
-                className="w-full max-w-[16rem] rounded-md border border-border bg-muted/60 px-3 py-1.5 font-mono text-xs text-foreground outline-none"
+                aria-label="Invite link"
+                className="w-full max-w-md rounded-md border border-border bg-muted/60 px-3 py-1.5 font-mono text-xs text-foreground outline-none"
               />
               <Button variant="ghost" size="sm" onClick={copyInvite} className="gap-1">
                 <Copy className="size-3.5" aria-hidden />
@@ -243,7 +234,7 @@ export function PeopleSheet({
               </Button>
               {invite.forEmail && (
                 <a
-                  href={inviteMailto(invite.forEmail, data.name, invite.code)}
+                  href={inviteMailto(invite.forEmail, data.name, inviteUrl(invite.code))}
                   className={cn(
                     buttonVariants({ variant: 'outline', size: 'sm' }),
                     'gap-1',
@@ -259,8 +250,8 @@ export function PeopleSheet({
         {invite && (
           <p className="mt-2 text-xs text-muted-foreground">
             {invite.forName
-              ? `Anyone who redeems this code becomes ${invite.forName}, history included.`
-              : 'Anyone who redeems this code joins as a new member.'}{' '}
+              ? `Anyone who opens this link becomes ${invite.forName}, history included.`
+              : 'Anyone who opens this link joins as a new member.'}{' '}
             Expires in {INVITE_EXPIRY_DAYS} days.
           </p>
         )}

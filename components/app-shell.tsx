@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { AuthScreen } from '@/components/auth-screen'
 import { CreateTripSheet } from '@/components/create-trip-sheet'
@@ -43,7 +43,17 @@ type Screen =
 
 function Shell() {
   const { trips, loaded, loadError, reloadTrips } = useTrips()
-  const [screen, setScreen] = useState<Screen>({ name: 'dashboard' })
+  // The join page hands off with /?trip=<id>. Shell only mounts client-side
+  // (behind the signed-in gate), so window is always available here.
+  const [screen, setScreen] = useState<Screen>(() => {
+    const tripId = new URLSearchParams(window.location.search).get('trip')
+    return tripId ? { name: 'trip', tripId } : { name: 'dashboard' }
+  })
+
+  // Strip the consumed param so a refresh lands on the dashboard as usual.
+  useEffect(() => {
+    if (window.location.search) window.history.replaceState(null, '', '/')
+  }, [])
 
   if (loadError) {
     return (
