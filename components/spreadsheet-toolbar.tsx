@@ -10,12 +10,14 @@ export function SpreadsheetToolbar({
   onRename,
   onAddExpense,
   onImportFile,
+  onManagePeople,
   onBack,
 }: {
   data: TripData
   onRename: (name: string) => void
   onAddExpense: () => void
   onImportFile: (file: File) => void
+  onManagePeople: () => void
   onBack?: () => void
 }) {
   const total = tripTotal(data)
@@ -81,6 +83,15 @@ export function SpreadsheetToolbar({
               e.target.value = ''
             }}
           />
+          <Button
+            variant="outline"
+            onClick={onManagePeople}
+            className="gap-1.5"
+            aria-label="Manage people"
+          >
+            <Users className="size-4" aria-hidden />
+            <span className="hidden sm:inline">People</span>
+          </Button>
           <Button
             variant="outline"
             onClick={() => fileRef.current?.click()}

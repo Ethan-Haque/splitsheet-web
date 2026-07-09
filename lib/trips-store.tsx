@@ -9,9 +9,15 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { DirectCharge, Expense } from '@/lib/expense-data'
+import type { DirectCharge, Expense, Person } from '@/lib/expense-data'
 import { COVER_GRADIENTS, type Trip } from '@/lib/trips-data'
-import { api, errorMessage, type NewCharge, type NewExpense } from '@/lib/api'
+import {
+  api,
+  errorMessage,
+  type NewCharge,
+  type NewExpense,
+  type NewMember,
+} from '@/lib/api'
 
 /** Trailing delay before a rename is PATCHed (the input fires per keystroke). */
 const RENAME_DEBOUNCE_MS = 500
@@ -47,6 +53,8 @@ type TripsContextValue = {
   /** Creates a trip (with any initial members) and returns it, members included. */
   createTrip: (input: NewTripInput) => Promise<Trip>
   renameTrip: (tripId: string, name: string) => void
+  addMember: (tripId: string, member: NewMember) => Promise<Person>
+  removeMember: (tripId: string, memberId: string) => Promise<void>
   /** Redeems an invite code and returns the joined trip's id. */
   joinTripByCode: (code: string) => Promise<string>
   addExpense: (tripId: string, expense: Expense) => Promise<void>
@@ -119,6 +127,18 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         setTrips((prev) => [trip, ...(prev ?? [])])
         return trip
       },
+      addMember: async (tripId, member) => {
+        const created = await api.addMember(tripId, member)
+        patchTrip(tripId, (t) => ({ ...t, people: [...t.people, created] }))
+        return created
+      },
+      removeMember: async (tripId, memberId) => {
+        await api.removeMember(tripId, memberId)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          people: t.people.filter((p) => p.id !== memberId),
+        }))
+      },
       joinTripByCode: async (code) => {
         const trip = await api.acceptInvite(code.trim())
         setTrips((prev) => {
@@ -189,6 +209,8 @@ export function useTrips(): TripsContextValue {
 export function useTrip(tripId: string) {
   const {
     renameTrip,
+    addMember,
+    removeMember,
     addExpense,
     addExpenses,
     deleteExpense,
@@ -198,6 +220,8 @@ export function useTrip(tripId: string) {
   return useMemo(
     () => ({
       rename: (name: string) => renameTrip(tripId, name),
+      addMember: (member: NewMember) => addMember(tripId, member),
+      removeMember: (memberId: string) => removeMember(tripId, memberId),
       addExpense: (expense: Expense) => addExpense(tripId, expense),
       addExpenses: (expenses: Expense[]) => addExpenses(tripId, expenses),
       deleteExpense: (expenseId: string) => deleteExpense(tripId, expenseId),
@@ -207,6 +231,8 @@ export function useTrip(tripId: string) {
     [
       tripId,
       renameTrip,
+      addMember,
+      removeMember,
       addExpense,
       addExpenses,
       deleteExpense,

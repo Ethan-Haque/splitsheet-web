@@ -9,6 +9,7 @@ import type { Trip } from '@/lib/trips-data'
 import { SpreadsheetToolbar } from '@/components/spreadsheet-toolbar'
 import { SheetTabs } from '@/components/sheet-tabs'
 import { OverviewSheet } from '@/components/overview-sheet'
+import { PeopleSheet } from '@/components/people-sheet'
 import { PersonSheet } from '@/components/person-sheet'
 import { ImportReviewSheet } from '@/components/import-review-sheet'
 
@@ -22,6 +23,7 @@ export function ExpenseSplitter({
   const actions = useTrip(trip.id)
   const [activePersonId, setActivePersonId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [managingPeople, setManagingPeople] = useState(false)
   const [importReview, setImportReview] =
     useState<StatementParseResult | null>(null)
 
@@ -36,19 +38,29 @@ export function ExpenseSplitter({
     if (personId !== null) {
       setAdding(false)
       setImportReview(null)
+      setManagingPeople(false)
     }
   }
 
   function startAdd() {
     setActivePersonId(null)
     setImportReview(null)
+    setManagingPeople(false)
     setAdding(true)
+  }
+
+  function startManagePeople() {
+    setActivePersonId(null)
+    setImportReview(null)
+    setAdding(false)
+    setManagingPeople(true)
   }
 
   async function handleImportFile(file: File) {
     setImportReview(parseStatement(await file.text()))
     setActivePersonId(null)
     setAdding(false)
+    setManagingPeople(false)
   }
 
   const activePerson = activePersonId
@@ -67,11 +79,20 @@ export function ExpenseSplitter({
         onRename={actions.rename}
         onAddExpense={startAdd}
         onImportFile={handleImportFile}
+        onManagePeople={startManagePeople}
         onBack={onBack}
       />
 
       <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        {importReview ? (
+        {managingPeople ? (
+          <PeopleSheet
+            tripId={trip.id}
+            data={trip}
+            onAddMember={actions.addMember}
+            onRemoveMember={actions.removeMember}
+            onClose={() => setManagingPeople(false)}
+          />
+        ) : importReview ? (
           <ImportReviewSheet
             data={trip}
             result={importReview}
