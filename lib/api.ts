@@ -23,6 +23,8 @@ export function errorMessage(err: unknown): string {
 }
 
 export type AuthUser = { id: string; email: string; displayName: string }
+/** Another account this user has befriended; `id` is the friend's user id. */
+export type Friend = { id: string; email: string; displayName: string }
 
 async function request<T>(
   path: string,
@@ -75,7 +77,12 @@ export type NewTrip = {
   cover?: string
   currencyCode?: string
   ghostMembers?: { name: string; color?: number }[]
+  /** Friends of the creator, added as account-linked members. */
+  memberUserIds?: string[]
 }
+/** Either a ghost by name or a linked member by (friend) user id. */
+export type NewMember = { name: string; color?: number } | { userId: string; color?: number }
+export type InviteCode = { code: string; expiresAt: string | null }
 export type TripPatch = Partial<
   Pick<Trip, 'name' | 'location' | 'startDate' | 'endDate' | 'status' | 'cover'>
 >
@@ -94,8 +101,28 @@ export const api = {
     request<Trip>(`/api/trips/${tripId}`, { method: 'PATCH', json: body }),
   deleteTrip: (tripId: string) => request<void>(`/api/trips/${tripId}`, { method: 'DELETE' }),
 
-  addMember: (tripId: string, body: { name: string; color?: number }) =>
+  addMember: (tripId: string, body: NewMember) =>
     request<Person>(`/api/trips/${tripId}/members`, { method: 'POST', json: body }),
+  removeMember: (tripId: string, memberId: string) =>
+    request<void>(`/api/trips/${tripId}/members/${memberId}`, { method: 'DELETE' }),
+
+  listFriends: () => request<Friend[]>('/api/friends'),
+  addFriend: (email: string) =>
+    request<Friend>('/api/friends', { method: 'POST', json: { email } }),
+  lookupFriend: (email: string) =>
+    request<{ registered: boolean; user?: Friend }>('/api/friends/lookup', {
+      method: 'POST',
+      json: { email },
+    }),
+  removeFriend: (userId: string) =>
+    request<void>(`/api/friends/${userId}`, { method: 'DELETE' }),
+
+  createInvite: (
+    tripId: string,
+    body: { expiresInDays?: number; claimMemberId?: string } = {},
+  ) => request<InviteCode>(`/api/trips/${tripId}/invites`, { method: 'POST', json: body }),
+  acceptInvite: (code: string) =>
+    request<Trip>(`/api/invites/${encodeURIComponent(code)}/accept`, { method: 'POST' }),
 
   addExpense: (tripId: string, body: NewExpense) =>
     request<Expense>(`/api/trips/${tripId}/expenses`, { method: 'POST', json: body }),
