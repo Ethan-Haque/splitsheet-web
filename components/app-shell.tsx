@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { AuthScreen } from '@/components/auth-screen'
+import { CreateTripSheet } from '@/components/create-trip-sheet'
 import { Dashboard } from '@/components/dashboard'
 import { ExpenseSplitter } from '@/components/expense-splitter'
 import { LegacyImportPrompt } from '@/components/legacy-import-prompt'
@@ -35,9 +36,14 @@ function AuthGate() {
   )
 }
 
+type Screen =
+  | { name: 'dashboard' }
+  | { name: 'create' }
+  | { name: 'trip'; tripId: string }
+
 function Shell() {
   const { trips, loaded, loadError, reloadTrips } = useTrips()
-  const [openTripId, setOpenTripId] = useState<string | null>(null)
+  const [screen, setScreen] = useState<Screen>({ name: 'dashboard' })
 
   if (loadError) {
     return (
@@ -55,19 +61,25 @@ function Shell() {
   }
   if (!loaded) return <CenteredNote>Loading your trips…</CenteredNote>
 
-  const trip = openTripId ? tripById(trips, openTripId) : undefined
+  const openTrip = (tripId: string) => setScreen({ name: 'trip', tripId })
+  const toDashboard = () => setScreen({ name: 'dashboard' })
 
-  if (trip) {
-    return (
-      <ExpenseSplitter
-        key={trip.id}
-        trip={trip}
-        onBack={() => setOpenTripId(null)}
-      />
-    )
+  if (screen.name === 'create') {
+    return <CreateTripSheet onCreated={openTrip} onCancel={toDashboard} />
   }
 
-  return <Dashboard onOpenTrip={setOpenTripId} />
+  const trip = screen.name === 'trip' ? tripById(trips, screen.tripId) : undefined
+
+  if (trip) {
+    return <ExpenseSplitter key={trip.id} trip={trip} onBack={toDashboard} />
+  }
+
+  return (
+    <Dashboard
+      onOpenTrip={openTrip}
+      onCreateTrip={() => setScreen({ name: 'create' })}
+    />
+  )
 }
 
 function CenteredNote({ children }: { children: React.ReactNode }) {

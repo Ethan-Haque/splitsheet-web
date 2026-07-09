@@ -1,0 +1,390 @@
+'use client'
+
+import { useState } from 'react'
+import { ArrowLeft, Check, Copy, Mail, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { api, ApiError, errorMessage } from '@/lib/api'
+import { useFriends } from '@/lib/friends-store'
+import { useTrips } from '@/lib/trips-store'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { CHART_BG, friendColor } from '@/components/person-avatar'
+import { submitKeys } from '@/components/money-input'
+import {
+  AddPersonInput,
+  inviteMailto,
+  inviteMemberName,
+} from '@/components/add-person-input'
+
+const INPUT_CLASS =
+  'w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring'
+
+/** Codes outlive the sheet; a month is enough for "paste this in our chat". */
+const INVITE_EXPIRY_DAYS = 30
+
+/** A person on the trip who has no account: a plain name, or an email invite. */
+type OtherMember = { name: string; inviteEmail?: string }
+
+type InviteStep = {
+  tripId: string
+  tripName: string
+  /** `code` is null when minting failed; the trip itself already exists. */
+  invites: { email: string; code: string | null }[]
+}
+
+export function CreateTripSheet({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (tripId: string) => void
+  onCancel: () => void
+}) {
+  const { createTrip } = useTrips()
+  const { friends } = useFriends()
+  const today = new Date().toISOString().slice(0, 10)
+
+  const [name, setName] = useState('')
+  const [location, setLocation] = useState('')
+  const [startDate, setStartDate] = useState(today)
+  const [endDate, setEndDate] = useState(today)
+  const [friendIds, setFriendIds] = useState<string[]>([])
+  const [others, setOthers] = useState<OtherMember[]>([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [fields, setFields] = useState<Record<string, string>>({})
+  const [inviteStep, setInviteStep] = useState<InviteStep | null>(null)
+
+  function toggleFriend(id: string) {
+    setFriendIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    )
+  }
+
+  function addOther(entry: OtherMember) {
+    if (others.some((o) => o.name.toLowerCase() === entry.name.toLowerCase())) {
+      throw new Error(`${entry.name} is already on the list`)
+    }
+    setOthers((prev) => [...prev, entry])
+  }
+
+  async function create() {
+    if (saving) return
+    const trimmedName = name.trim()
+    if (!trimmedName) {
+      setFields({ name: 'Name is required' })
+      return
+    }
+    setSaving(true)
+    setError(null)
+    setFields({})
+    try {
+      const trip = await createTrip({
+        name: trimmedName,
+        location: location.trim() || undefined,
+        startDate,
+        // The form never submits a range that ends before it starts.
+        endDate: endDate < startDate ? startDate : endDate,
+        memberUserIds: friendIds.length > 0 ? friendIds : undefined,
+        ghostMembers:
+          others.length > 0 ? others.map((o) => ({ name: o.name })) : undefined,
+      })
+      const invited = others.filter((o) => o.inviteEmail)
+      if (invited.length === 0) {
+        onCreated(trip.id)
+        return
+      }
+      // The trip exists now; a failed code mint must not re-run creation.
+      const invites = await Promise.all(
+        invited.map(async (o) => {
+          const member = trip.people.find((p) => !p.userId && p.name === o.name)
+          try {
+            if (!member) throw new Error('member missing from created trip')
+            const minted = await api.createInvite(trip.id, {
+              claimMemberId: member.id,
+              expiresInDays: INVITE_EXPIRY_DAYS,
+            })
+            return { email: o.inviteEmail!, code: minted.code }
+          } catch {
+            return { email: o.inviteEmail!, code: null }
+          }
+        }),
+      )
+      setInviteStep({ tripId: trip.id, tripName: trip.name, invites })
+    } catch (err) {
+      if (err instanceof ApiError && err.fields) setFields(err.fields)
+      else setError(errorMessage(err))
+      setSaving(false)
+    }
+  }
+
+  if (inviteStep) {
+    return (
+      <InviteStepScreen step={inviteStep} onDone={() => onCreated(inviteStep.tripId)} />
+    )
+  }
+
+  return (
+    <div className="min-h-dvh bg-background">
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3 sm:px-6">
+          <button
+            onClick={onCancel}
+            aria-label="Back to dashboard"
+            className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="size-5" aria-hidden />
+          </button>
+          <h1 className="text-lg font-semibold text-foreground">New trip</h1>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
+        <div className="flex flex-col gap-5 rounded-lg border border-border bg-card p-4 sm:p-5">
+          <Field label="Trip name" error={fields.name}>
+            <input
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={submitKeys(create, onCancel)}
+              placeholder="Amalfi Coast"
+              aria-label="Trip name"
+              className={INPUT_CLASS}
+            />
+          </Field>
+
+          <Field label="Location" error={fields.location}>
+            <input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Positano, Italy"
+              aria-label="Location"
+              className={INPUT_CLASS}
+            />
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Starts" error={fields.startDate}>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                aria-label="Start date"
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field label="Ends" error={fields.endDate}>
+              <input
+                type="date"
+                value={endDate}
+                min={startDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                aria-label="End date"
+                className={INPUT_CLASS}
+              />
+            </Field>
+          </div>
+
+          <Field
+            label="People on this trip"
+            error={fields.memberUserIds ?? fields.ghostMembers}
+          >
+            {(friends.length > 0 || others.length > 0) && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {friends.map((f) => {
+                  const on = friendIds.includes(f.id)
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => toggleFriend(f.id)}
+                      aria-pressed={on}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                        on
+                          ? 'border-transparent bg-primary/10 text-foreground'
+                          : 'border-input text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'size-2 rounded-full',
+                          CHART_BG[friendColor(f.id)],
+                          !on && 'opacity-30',
+                        )}
+                        aria-hidden
+                      />
+                      {f.displayName}
+                    </button>
+                  )
+                })}
+                {others.map((o) => (
+                  <span
+                    key={o.name}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground"
+                  >
+                    {o.inviteEmail && (
+                      <Mail className="size-3 text-muted-foreground" aria-hidden />
+                    )}
+                    {o.inviteEmail ?? o.name}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOthers((prev) => prev.filter((x) => x.name !== o.name))
+                      }
+                      aria-label={`Remove ${o.inviteEmail ?? o.name}`}
+                      className="text-muted-foreground transition-colors hover:text-destructive"
+                    >
+                      <X className="size-3" aria-hidden />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <AddPersonInput
+              onFriend={(f) =>
+                setFriendIds((prev) => (prev.includes(f.id) ? prev : [...prev, f.id]))
+              }
+              onInvite={(email) => {
+                if (others.some((o) => o.inviteEmail === email)) {
+                  throw new Error(`${email} is already on the list`)
+                }
+                addOther({
+                  name: inviteMemberName(email, [
+                    ...others.map((o) => o.name),
+                    ...friends.map((f) => f.displayName),
+                  ]),
+                  inviteEmail: email,
+                })
+              }}
+              onName={(n) => addOther({ name: n })}
+            />
+          </Field>
+
+          {error && <p className="text-sm text-destructive">{error}</p>}
+
+          <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+            <Button variant="ghost" size="sm" onClick={onCancel} className="gap-1">
+              <X className="size-4" aria-hidden />
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={create}
+              disabled={saving || name.trim() === ''}
+              className="gap-1"
+            >
+              <Check className="size-4" aria-hidden />
+              {saving ? 'Creating…' : 'Create trip'}
+            </Button>
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function InviteStepScreen({
+  step,
+  onDone,
+}: {
+  step: InviteStep
+  onDone: () => void
+}) {
+  const [copiedEmail, setCopiedEmail] = useState<string | null>(null)
+
+  function copy(email: string, code: string) {
+    navigator.clipboard
+      .writeText(code)
+      .then(() => setCopiedEmail(email))
+      .catch(() => {})
+  }
+
+  return (
+    <div className="min-h-dvh bg-background">
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3 sm:px-6">
+          <h1 className="text-lg font-semibold text-foreground">Send invites</h1>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
+        <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
+          <p className="text-sm text-foreground">
+            <span className="font-medium">{step.tripName}</span> is ready. Each
+            code below lets that person claim their spot — expense history
+            included. Codes expire in {INVITE_EXPIRY_DAYS} days.
+          </p>
+
+          <div className="mt-4 flex flex-col gap-4">
+            {step.invites.map((inv) => (
+              <div key={inv.email}>
+                <p className="text-xs font-medium text-foreground">{inv.email}</p>
+                {inv.code === null ? (
+                  <p className="mt-1 text-xs text-destructive">
+                    Couldn&apos;t create a code — invite them later from the
+                    trip&apos;s People sheet.
+                  </p>
+                ) : (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <input
+                      readOnly
+                      value={inv.code}
+                      onFocus={(e) => e.target.select()}
+                      aria-label={`Invite code for ${inv.email}`}
+                      className="w-full max-w-[16rem] rounded-md border border-border bg-muted/60 px-3 py-1.5 font-mono text-xs text-foreground outline-none"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => copy(inv.email, inv.code!)}
+                      className="gap-1"
+                    >
+                      <Copy className="size-3.5" aria-hidden />
+                      {copiedEmail === inv.email ? 'Copied' : 'Copy'}
+                    </Button>
+                    <a
+                      href={inviteMailto(inv.email, step.tripName, inv.code)}
+                      className={cn(
+                        buttonVariants({ variant: 'outline', size: 'sm' }),
+                        'gap-1',
+                      )}
+                    >
+                      <Mail className="size-3.5" aria-hidden />
+                      Email invite
+                    </a>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-5 flex justify-end border-t border-border pt-4">
+            <Button size="sm" onClick={onDone} className="gap-1">
+              <Check className="size-4" aria-hidden />
+              Go to trip
+            </Button>
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function Field({
+  label,
+  error,
+  children,
+}: {
+  label: string
+  error?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </label>
+      {children}
+      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+    </div>
+  )
+}

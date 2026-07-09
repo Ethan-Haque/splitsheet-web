@@ -30,15 +30,16 @@ const FILTERS: { id: Filter; label: string }[] = [
 
 export function Dashboard({
   onOpenTrip,
+  onCreateTrip,
 }: {
   onOpenTrip: (tripId: string) => void
+  onCreateTrip: () => void
 }) {
-  const { trips, createTrip } = useTrips()
+  const { trips } = useTrips()
   const user = useCurrentUser()
   const { logout } = useAuth()
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
-  const [creating, setCreating] = useState(false)
 
   const activity = useMemo(() => recentActivity(trips, 6), [trips])
 
@@ -52,18 +53,6 @@ export function Dashboard({
     }
     return { owed, owe: Math.abs(owe), net: owed + owe }
   }, [trips, user.id])
-
-  async function newTrip() {
-    if (creating) return
-    setCreating(true)
-    try {
-      onOpenTrip(await createTrip())
-    } catch (err) {
-      window.alert(errorMessage(err))
-    } finally {
-      setCreating(false)
-    }
-  }
 
   const visibleTrips = useMemo(() => {
     return trips
@@ -134,12 +123,11 @@ export function Dashboard({
             </p>
           </div>
           <Button
-            onClick={newTrip}
-            disabled={creating}
+            onClick={onCreateTrip}
             className="gap-1.5 self-start sm:self-auto"
           >
             <Plus className="size-4" aria-hidden />
-            {creating ? 'Creating…' : 'New trip'}
+            New trip
           </Button>
         </div>
 

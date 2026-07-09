@@ -16,13 +16,16 @@ import { api, errorMessage, type NewCharge, type NewExpense } from '@/lib/api'
 /** Trailing delay before a rename is PATCHed (the input fires per keystroke). */
 const RENAME_DEBOUNCE_MS = 500
 
-/** Ghost companions added to a fresh trip so there's a crew to split with. */
-const DEFAULT_GHOSTS = [
-  { name: 'Leo', color: 2 },
-  { name: 'Priya', color: 3 },
-  { name: 'Sam', color: 4 },
-  { name: 'Noah', color: 5 },
-]
+export type NewTripInput = {
+  name: string
+  location?: string
+  startDate?: string
+  endDate?: string
+  /** Friends to add as account-linked members. */
+  memberUserIds?: string[]
+  /** Companions without accounts, added by name. */
+  ghostMembers?: { name: string }[]
+}
 
 /** Request bodies for creates: the client-generated id stays behind. */
 function expenseBody(e: Expense): NewExpense {
@@ -41,8 +44,8 @@ type TripsContextValue = {
   loaded: boolean
   /** Message from a failed initial load; retry with reloadTrips. */
   loadError: string | null
-  /** Creates an empty trip on the server and returns its id. */
-  createTrip: () => Promise<string>
+  /** Creates a trip (with any initial members) and returns it, members included. */
+  createTrip: (input: NewTripInput) => Promise<Trip>
   renameTrip: (tripId: string, name: string) => void
   addExpense: (tripId: string, expense: Expense) => Promise<void>
   addExpenses: (tripId: string, expenses: Expense[]) => Promise<void>
@@ -102,19 +105,17 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       loaded: trips !== null,
       loadError,
       reloadTrips,
-      createTrip: async () => {
+      createTrip: async (input) => {
         const today = new Date().toISOString().slice(0, 10)
         const trip = await api.createTrip({
-          name: 'Untitled trip',
-          location: 'Somewhere new',
           startDate: today,
           endDate: today,
+          ...input,
           status: 'upcoming',
           cover: COVER_GRADIENTS[(trips?.length ?? 0) % COVER_GRADIENTS.length],
-          ghostMembers: DEFAULT_GHOSTS,
         })
         setTrips((prev) => [trip, ...(prev ?? [])])
-        return trip.id
+        return trip
       },
       renameTrip: (tripId, name) => {
         // The name updates locally per keystroke; the PATCH trails behind.
