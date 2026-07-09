@@ -47,6 +47,8 @@ type TripsContextValue = {
   /** Creates a trip (with any initial members) and returns it, members included. */
   createTrip: (input: NewTripInput) => Promise<Trip>
   renameTrip: (tripId: string, name: string) => void
+  /** Redeems an invite code and returns the joined trip's id. */
+  joinTripByCode: (code: string) => Promise<string>
   addExpense: (tripId: string, expense: Expense) => Promise<void>
   addExpenses: (tripId: string, expenses: Expense[]) => Promise<void>
   deleteExpense: (tripId: string, expenseId: string) => Promise<void>
@@ -116,6 +118,15 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         })
         setTrips((prev) => [trip, ...(prev ?? [])])
         return trip
+      },
+      joinTripByCode: async (code) => {
+        const trip = await api.acceptInvite(code.trim())
+        setTrips((prev) => {
+          if (!prev) return prev
+          if (prev.some((t) => t.id === trip.id)) return prev
+          return [trip, ...prev]
+        })
+        return trip.id
       },
       renameTrip: (tripId, name) => {
         // The name updates locally per keystroke; the PATCH trails behind.

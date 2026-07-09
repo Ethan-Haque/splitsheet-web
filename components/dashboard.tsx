@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { LogOut, Plus, Search, Table2, UserPlus, X } from 'lucide-react'
+import { LogOut, Plus, Search, Table2, Ticket, UserPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ApiError, errorMessage } from '@/lib/api'
@@ -35,11 +35,12 @@ export function Dashboard({
   onOpenTrip: (tripId: string) => void
   onCreateTrip: () => void
 }) {
-  const { trips } = useTrips()
+  const { trips, joinTripByCode } = useTrips()
   const user = useCurrentUser()
   const { logout } = useAuth()
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
+  const [joining, setJoining] = useState(false)
 
   const activity = useMemo(() => recentActivity(trips, 6), [trips])
 
@@ -122,14 +123,33 @@ export function Dashboard({
               {trips.length} trips · here&apos;s where your money stands.
             </p>
           </div>
-          <Button
-            onClick={onCreateTrip}
-            className="gap-1.5 self-start sm:self-auto"
-          >
-            <Plus className="size-4" aria-hidden />
-            New trip
-          </Button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <Button
+              variant="outline"
+              onClick={() => setJoining((j) => !j)}
+              aria-expanded={joining}
+              className="gap-1.5"
+            >
+              <Ticket className="size-4" aria-hidden />
+              Join with code
+            </Button>
+            <Button onClick={onCreateTrip} className="gap-1.5">
+              <Plus className="size-4" aria-hidden />
+              New trip
+            </Button>
+          </div>
         </div>
+
+        {joining && (
+          <JoinTripRow
+            onJoin={async (code) => {
+              const tripId = await joinTripByCode(code)
+              setJoining(false)
+              onOpenTrip(tripId)
+            }}
+            onClose={() => setJoining(false)}
+          />
+        )}
 
         {/* Stat strip */}
         <section
@@ -220,6 +240,58 @@ export function Dashboard({
           </aside>
         </div>
       </main>
+    </div>
+  )
+}
+
+function JoinTripRow({
+  onJoin,
+  onClose,
+}: {
+  onJoin: (code: string) => Promise<void>
+  onClose: () => void
+}) {
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function join() {
+    const trimmed = code.trim()
+    if (!trimmed || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await onJoin(trimmed)
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 404
+          ? "That code doesn't work or has expired."
+          : errorMessage(err),
+      )
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-4 rounded-lg border border-border bg-card p-3">
+      <div className="flex items-center gap-2">
+        <input
+          autoFocus
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={submitKeys(join, onClose)}
+          placeholder="Paste an invite code"
+          aria-label="Invite code"
+          className="w-full max-w-xs rounded-md border border-border bg-background px-3 py-1.5 font-mono text-sm text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground focus:border-ring"
+        />
+        <Button size="sm" onClick={join} disabled={busy || code.trim() === ''}>
+          {busy ? 'Joining…' : 'Join'}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close">
+          <X className="size-4" aria-hidden />
+        </Button>
+      </div>
+      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
     </div>
   )
 }
