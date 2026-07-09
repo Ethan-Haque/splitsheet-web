@@ -1,14 +1,16 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { LogOut, Plus, Search, Table2 } from 'lucide-react'
+import { LogOut, Plus, Search, Table2, UserPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { errorMessage } from '@/lib/api'
+import { ApiError, errorMessage } from '@/lib/api'
 import { useAuth, useCurrentUser } from '@/lib/auth-store'
-import { formatMoney } from '@/lib/expense-data'
+import { formatMoney, type ChartColor } from '@/lib/expense-data'
+import { useFriends } from '@/lib/friends-store'
 import { useTrips } from '@/lib/trips-store'
-import { PersonAvatar } from '@/components/person-avatar'
+import { CHART_BG, friendColor, PersonAvatar } from '@/components/person-avatar'
+import { submitKeys } from '@/components/money-input'
 import { TripCard } from '@/components/trip-card'
 import {
   memberIdForUser,
@@ -193,11 +195,14 @@ export function Dashboard({
             )}
           </section>
 
-          {/* Activity feed */}
-          <aside aria-label="Recent activity">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              Recent activity
-            </h2>
+          <aside className="flex flex-col gap-8">
+            <FriendsSection />
+
+            {/* Activity feed */}
+            <section aria-label="Recent activity">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Recent activity
+              </h2>
             <ol className="mt-4 overflow-hidden rounded-lg border border-border bg-card">
               {activity.map((item) => (
                 <li
@@ -223,10 +228,138 @@ export function Dashboard({
                 </li>
               ))}
             </ol>
+            </section>
           </aside>
         </div>
       </main>
     </div>
+  )
+}
+
+function FriendsSection() {
+  const { friends, loaded, loadError, addFriend, removeFriend, reloadFriends } =
+    useFriends()
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function add() {
+    const trimmed = email.trim()
+    if (!trimmed || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await addFriend(trimmed)
+      setEmail('')
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.fields?.email
+          ? err.fields.email
+          : errorMessage(err),
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function remove(friendId: string, name: string) {
+    if (!window.confirm(`Remove ${name} from your friends?`)) return
+    removeFriend(friendId).catch((err) => window.alert(errorMessage(err)))
+  }
+
+  return (
+    <section aria-label="Friends">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        Friends
+      </h2>
+      <div className="mt-4 overflow-hidden rounded-lg border border-border bg-card">
+        {loadError ? (
+          <div className="flex items-center justify-between gap-2 px-3 py-3 text-sm text-muted-foreground">
+            <span>Couldn&apos;t load friends.</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => reloadFriends().catch(() => {})}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : !loaded ? (
+          <p className="px-3 py-3 text-sm text-muted-foreground">Loading…</p>
+        ) : (
+          <>
+            {friends.length === 0 && (
+              <p className="px-3 py-3 text-sm text-muted-foreground">
+                Add friends by email to pull them straight onto your trips.
+              </p>
+            )}
+            <ul>
+              {friends.map((f) => (
+                <li
+                  key={f.id}
+                  className="group flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0"
+                >
+                  <FriendAvatar name={f.displayName} color={friendColor(f.id)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {f.displayName}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {f.email}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => remove(f.id, f.displayName)}
+                    aria-label={`Remove ${f.displayName}`}
+                    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="border-t border-border bg-muted/40 p-3">
+              <div className="flex items-center gap-2">
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onKeyDown={submitKeys(add, () => setEmail(''))}
+                  placeholder="friend@example.com"
+                  aria-label="Friend's email"
+                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+                />
+                <Button
+                  size="sm"
+                  onClick={add}
+                  disabled={busy || email.trim() === ''}
+                  className="gap-1"
+                >
+                  <UserPlus className="size-3.5" aria-hidden />
+                  Add
+                </Button>
+              </div>
+              {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function FriendAvatar({ name, color }: { name: string; color: ChartColor }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white',
+        CHART_BG[color],
+      )}
+      aria-hidden
+    >
+      {name.slice(0, 1).toUpperCase()}
+    </span>
   )
 }
 

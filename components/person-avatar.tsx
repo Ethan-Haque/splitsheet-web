@@ -9,6 +9,13 @@ export const CHART_BG: Record<ChartColor, string> = {
   5: 'bg-chart-5',
 }
 
+/** Stable palette color for a friend outside any trip (trips assign real ones). */
+export function friendColor(id: string): ChartColor {
+  let hash = 0
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0
+  return ((hash % 5) + 1) as ChartColor
+}
+
 const SIZES = {
   sm: 'size-5 text-[10px]',
   md: 'size-7 text-xs',
