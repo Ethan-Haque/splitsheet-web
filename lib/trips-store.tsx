@@ -29,6 +29,7 @@ export type NewTripInput = {
   location?: string
   startDate?: string
   endDate?: string
+  currencyCode?: string
   /** Friends to add as account-linked members. */
   memberUserIds?: string[]
   /** Companions without accounts, added by name. */

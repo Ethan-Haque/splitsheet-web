@@ -4,7 +4,12 @@ import { useState } from 'react'
 import { Check, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { errorMessage, type TripPatch } from '@/lib/api'
-import { COVER_GRADIENTS, type Trip, type TripStatus } from '@/lib/trips-data'
+import {
+  COVER_GRADIENTS,
+  CURRENCIES,
+  type Trip,
+  type TripStatus,
+} from '@/lib/trips-data'
 import { Button } from '@/components/ui/button'
 import { SheetHeader, Stat } from '@/components/ledger'
 
@@ -33,6 +38,7 @@ export function TripSettingsSheet({
   const [endDate, setEndDate] = useState(data.endDate)
   const [status, setStatus] = useState<TripStatus>(data.status)
   const [cover, setCover] = useState(data.cover)
+  const [currencyCode, setCurrencyCode] = useState(data.currencyCode)
   const [busy, setBusy] = useState(false)
 
   const dirty =
@@ -40,14 +46,15 @@ export function TripSettingsSheet({
     startDate !== data.startDate ||
     endDate !== data.endDate ||
     status !== data.status ||
-    cover !== data.cover
+    cover !== data.cover ||
+    currencyCode !== data.currencyCode
   const datesValid = Boolean(startDate) && Boolean(endDate) && startDate <= endDate
 
   async function save() {
     if (!dirty || !datesValid || busy) return
     setBusy(true)
     try {
-      await onSave({ location, startDate, endDate, status, cover })
+      await onSave({ location, startDate, endDate, status, cover, currencyCode })
       onClose()
     } catch (err) {
       window.alert(errorMessage(err))
@@ -89,7 +96,7 @@ export function TripSettingsSheet({
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Details
         </h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-4">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Location
             <input
@@ -116,6 +123,20 @@ export function TripSettingsSheet({
               onChange={(e) => setEndDate(e.target.value)}
               className={fieldClass}
             />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Currency
+            <select
+              value={currencyCode}
+              onChange={(e) => setCurrencyCode(e.target.value)}
+              className={fieldClass}
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} — {c.symbol}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
         {!datesValid && (

@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { api, ApiError, errorMessage } from '@/lib/api'
 import { copyText, INVITE_EXPIRY_DAYS, inviteUrl } from '@/lib/invites'
 import { useFriends } from '@/lib/friends-store'
+import { CURRENCIES } from '@/lib/trips-data'
 import { useTrips } from '@/lib/trips-store'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { CHART_BG, friendColor } from '@/components/person-avatar'
@@ -44,6 +45,7 @@ export function CreateTripSheet({
   const [location, setLocation] = useState('')
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(today)
+  const [currencyCode, setCurrencyCode] = useState('USD')
   const [friendIds, setFriendIds] = useState<string[]>([])
   const [others, setOthers] = useState<OtherMember[]>([])
   const [saving, setSaving] = useState(false)
@@ -81,6 +83,7 @@ export function CreateTripSheet({
         startDate,
         // The form never submits a range that ends before it starts.
         endDate: endDate < startDate ? startDate : endDate,
+        currencyCode,
         memberUserIds: friendIds.length > 0 ? friendIds : undefined,
         ghostMembers:
           others.length > 0 ? others.map((o) => ({ name: o.name })) : undefined,
@@ -159,7 +162,7 @@ export function CreateTripSheet({
             />
           </Field>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field label="Starts" error={fields.startDate}>
               <input
                 type="date"
@@ -178,6 +181,20 @@ export function CreateTripSheet({
                 aria-label="End date"
                 className={INPUT_CLASS}
               />
+            </Field>
+            <Field label="Currency" error={fields.currencyCode}>
+              <select
+                value={currencyCode}
+                onChange={(e) => setCurrencyCode(e.target.value)}
+                aria-label="Currency"
+                className={INPUT_CLASS}
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} — {c.symbol}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
 

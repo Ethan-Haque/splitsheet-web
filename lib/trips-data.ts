@@ -17,7 +17,24 @@ export type Trip = TripData & {
   /** Tailwind gradient classes for the dashboard card cover. */
   cover: string
   status: TripStatus
+  /** ISO 4217 code; `currency` (from TripData) is its display symbol. */
+  currencyCode: string
 }
+
+/** Currencies a trip can use. Kept in sync with the backend's CURRENCY_SYMBOLS. */
+export const CURRENCIES = [
+  { code: 'USD', symbol: '$' },
+  { code: 'CAD', symbol: '$' },
+  { code: 'AUD', symbol: '$' },
+  { code: 'NZD', symbol: '$' },
+  { code: 'MXN', symbol: '$' },
+  { code: 'EUR', symbol: '€' },
+  { code: 'GBP', symbol: '£' },
+  { code: 'JPY', symbol: '¥' },
+  { code: 'INR', symbol: '₹' },
+  { code: 'KRW', symbol: '₩' },
+  { code: 'BRL', symbol: 'R$' },
+] as const
 
 /** Card covers for trips; static class strings so Tailwind picks them up.
     Kept in sync with the backend, which stores an index into this list. */

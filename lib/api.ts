@@ -86,7 +86,10 @@ export type InviteCode = { code: string; expiresAt: string | null }
 /** Public invite-link preview: enough to greet the invitee, nothing more. */
 export type InvitePreview = { tripName: string; expiresAt: string | null }
 export type TripPatch = Partial<
-  Pick<Trip, 'name' | 'location' | 'startDate' | 'endDate' | 'status' | 'cover'>
+  Pick<
+    Trip,
+    'name' | 'location' | 'startDate' | 'endDate' | 'status' | 'cover' | 'currencyCode'
+  >
 >
 export type ExpensePatch = Partial<NewExpense>
 
