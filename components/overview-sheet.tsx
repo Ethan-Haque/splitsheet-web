@@ -71,7 +71,7 @@ export function OverviewSheet({
     <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
       <SheetHeader
         title="Overview"
-        subtitle="Every shared expense for the trip, split equally between the tagged travelers."
+        subtitle="Every shared expense for the trip, split between the tagged travelers."
       >
         <Stat label="Total spent" value={formatMoney(total, data.currency)} />
         <Stat label="Per person" value={formatMoney(perPerson, data.currency)} />

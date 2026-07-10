@@ -39,8 +39,8 @@ export type NewTripInput = {
 
 /** Request bodies for creates: the client-generated id stays behind. */
 function expenseBody(e: Expense): NewExpense {
-  const { date, description, category, paidBy, amount, participants } = e
-  return { date, description, category, paidBy, amount, participants }
+  const { date, description, category, paidBy, amount, participants, splitMode, splits } = e
+  return { date, description, category, paidBy, amount, participants, splitMode, splits }
 }
 
 function chargeBody(c: DirectCharge): NewCharge {

@@ -176,6 +176,7 @@ function Review({
                   paidBy,
                   amount: r.amount,
                   participants,
+                  splitMode: 'equal' as const,
                 },
               ]
             : [],

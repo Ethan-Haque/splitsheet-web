@@ -10,6 +10,13 @@ export type Person = {
   role?: 'owner' | 'member'
 }
 
+/**
+ * How an expense divides between its participants: equally, by integer share
+ * weights, or by exact per-person amounts. Percent splits are a UI affordance
+ * compiled to `shares` (percent × 100).
+ */
+export type SplitMode = 'equal' | 'shares' | 'exact'
+
 export type Expense = {
   id: string
   date: string // ISO yyyy-mm-dd
@@ -18,8 +25,11 @@ export type Expense = {
   /** person id who paid */
   paidBy: string
   amount: number
-  /** person ids splitting this expense equally */
+  /** person ids splitting this expense */
   participants: string[]
+  splitMode: SplitMode
+  /** Per-member share weights ('shares') or dollars ('exact'); absent for 'equal'. */
+  splits?: Record<string, number>
 }
 
 /** A direct, person-to-person charge: `from` owes `to` the amount. */
@@ -78,11 +88,47 @@ export function uid(prefix = 'id') {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`
 }
 
-/** Each person's equal share of a single expense (0 if not a participant). */
+/** Each person's share of a single expense (0 if not a participant). */
 export function shareOf(expense: Expense, personId: string): number {
   if (!expense.participants.includes(personId)) return 0
   if (expense.participants.length === 0) return 0
+  if (expense.splitMode === 'exact') return expense.splits?.[personId] ?? 0
+  if (expense.splitMode === 'shares') {
+    return (sharesSplitCents(expense)[personId] ?? 0) / 100
+  }
   return expense.amount / expense.participants.length
+}
+
+/**
+ * Whole-cent shares for a weighted split. Largest-remainder method over a
+ * deterministic order (fraction desc, then member id), so every client and
+ * ledger shows the same cents and they always sum to the total exactly.
+ */
+function sharesSplitCents(expense: Expense): Record<string, number> {
+  const totalCents = Math.round(round2(expense.amount) * 100)
+  const ids = [...expense.participants].sort()
+  const weights = ids.map((id) => expense.splits?.[id] ?? 0)
+  const totalWeight = weights.reduce((s, w) => s + w, 0)
+  const out: Record<string, number> = {}
+  if (totalWeight <= 0) {
+    for (const id of ids) out[id] = 0
+    return out
+  }
+  const raw = ids.map((_, i) => (totalCents * weights[i]!) / totalWeight)
+  let remainder = totalCents
+  for (const [i, id] of ids.entries()) {
+    out[id] = Math.floor(raw[i]!)
+    remainder -= out[id]!
+  }
+  const byRemainder = ids
+    .map((id, i) => ({ id, frac: raw[i]! - Math.floor(raw[i]!) }))
+    .sort((a, b) => b.frac - a.frac || (a.id < b.id ? -1 : 1))
+  for (const { id } of byRemainder) {
+    if (remainder <= 0) break
+    out[id] += 1
+    remainder -= 1
+  }
+  return out
 }
 
 /**

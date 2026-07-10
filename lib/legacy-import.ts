@@ -96,6 +96,7 @@ export async function importLegacyTrips(
         paidBy,
         amount: e.amount,
         participants,
+        splitMode: 'equal',
       })
     }
     if (expenses.length > 0) await api.addExpenses(created.id, expenses)
