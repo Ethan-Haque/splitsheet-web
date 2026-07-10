@@ -14,9 +14,11 @@ import { COVER_GRADIENTS, type Trip } from '@/lib/trips-data'
 import {
   api,
   errorMessage,
+  type ExpensePatch,
   type NewCharge,
   type NewExpense,
   type NewMember,
+  type TripPatch,
 } from '@/lib/api'
 
 /** Trailing delay before a rename is PATCHed (the input fires per keystroke). */
@@ -53,6 +55,11 @@ type TripsContextValue = {
   /** Creates a trip (with any initial members) and returns it, members included. */
   createTrip: (input: NewTripInput) => Promise<Trip>
   renameTrip: (tripId: string, name: string) => void
+  /** PATCHes trip metadata (location, dates, status, cover, …). */
+  updateTrip: (tripId: string, patch: TripPatch) => Promise<void>
+  /** Owner-only on the server; removes the trip locally on success. */
+  deleteTrip: (tripId: string) => Promise<void>
+  updateExpense: (tripId: string, expenseId: string, patch: ExpensePatch) => Promise<void>
   addMember: (tripId: string, member: NewMember) => Promise<Person>
   removeMember: (tripId: string, memberId: string) => Promise<void>
   /** Redeems an invite code and returns the joined trip's id. */
@@ -121,7 +128,9 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
           startDate: today,
           endDate: today,
           ...input,
-          status: 'upcoming',
+          // Trips starting today or earlier are already underway; "settled"
+          // stays a manual choice in trip settings.
+          status: (input.startDate ?? today) > today ? 'upcoming' : 'active',
           cover: COVER_GRADIENTS[(trips?.length ?? 0) % COVER_GRADIENTS.length],
         })
         setTrips((prev) => [trip, ...(prev ?? [])])
@@ -165,9 +174,26 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
           }, RENAME_DEBOUNCE_MS),
         )
       },
+      updateTrip: async (tripId, patch) => {
+        const updated = await api.updateTrip(tripId, patch)
+        setTrips((prev) =>
+          prev ? prev.map((t) => (t.id === tripId ? updated : t)) : prev,
+        )
+      },
+      deleteTrip: async (tripId) => {
+        await api.deleteTrip(tripId)
+        setTrips((prev) => (prev ? prev.filter((t) => t.id !== tripId) : prev))
+      },
       addExpense: async (tripId, expense) => {
         const created = await api.addExpense(tripId, expenseBody(expense))
         patchTrip(tripId, (t) => ({ ...t, expenses: [...t.expenses, created] }))
+      },
+      updateExpense: async (tripId, expenseId, patch) => {
+        const updated = await api.updateExpense(tripId, expenseId, patch)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          expenses: t.expenses.map((e) => (e.id === expenseId ? updated : e)),
+        }))
       },
       addExpenses: async (tripId, expenses) => {
         if (expenses.length === 0) return
@@ -209,10 +235,13 @@ export function useTrips(): TripsContextValue {
 export function useTrip(tripId: string) {
   const {
     renameTrip,
+    updateTrip,
+    deleteTrip,
     addMember,
     removeMember,
     addExpense,
     addExpenses,
+    updateExpense,
     deleteExpense,
     addCharge,
     deleteCharge,
@@ -220,10 +249,14 @@ export function useTrip(tripId: string) {
   return useMemo(
     () => ({
       rename: (name: string) => renameTrip(tripId, name),
+      update: (patch: TripPatch) => updateTrip(tripId, patch),
+      deleteTrip: () => deleteTrip(tripId),
       addMember: (member: NewMember) => addMember(tripId, member),
       removeMember: (memberId: string) => removeMember(tripId, memberId),
       addExpense: (expense: Expense) => addExpense(tripId, expense),
       addExpenses: (expenses: Expense[]) => addExpenses(tripId, expenses),
+      updateExpense: (expenseId: string, patch: ExpensePatch) =>
+        updateExpense(tripId, expenseId, patch),
       deleteExpense: (expenseId: string) => deleteExpense(tripId, expenseId),
       addCharge: (charge: DirectCharge) => addCharge(tripId, charge),
       deleteCharge: (chargeId: string) => deleteCharge(tripId, chargeId),
@@ -231,10 +264,13 @@ export function useTrip(tripId: string) {
     [
       tripId,
       renameTrip,
+      updateTrip,
+      deleteTrip,
       addMember,
       removeMember,
       addExpense,
       addExpenses,
+      updateExpense,
       deleteExpense,
       addCharge,
       deleteCharge,

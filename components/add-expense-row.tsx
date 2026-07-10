@@ -17,23 +17,28 @@ import { CHART_BG } from '@/components/person-avatar'
 
 const DEFAULT_CATEGORY: Category = 'Food'
 
-export function AddExpenseRow({
+/** Inline expense form row: adds a new expense, or edits `initial` if given. */
+export function ExpenseFormRow({
   data,
-  onAdd,
+  initial,
+  onSave,
   onCancel,
 }: {
   data: TripData
-  onAdd: (e: Expense) => void
+  initial?: Expense
+  onSave: (e: Expense) => void
   onCancel: () => void
 }) {
   const today = new Date().toISOString().slice(0, 10)
-  const [date, setDate] = useState(today)
-  const [description, setDescription] = useState('')
-  const [category, setCategory] = useState<Category>(DEFAULT_CATEGORY)
-  const [paidBy, setPaidBy] = useState(data.people[0]?.id ?? '')
-  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(initial?.date ?? today)
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [category, setCategory] = useState<Category>(
+    initial?.category ?? DEFAULT_CATEGORY,
+  )
+  const [paidBy, setPaidBy] = useState(initial?.paidBy ?? data.people[0]?.id ?? '')
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
   const [participants, setParticipants] = useState<string[]>(
-    data.people.map((p) => p.id),
+    initial?.participants ?? data.people.map((p) => p.id),
   )
 
   const amountNum = Number.parseFloat(amount)
@@ -51,8 +56,8 @@ export function AddExpenseRow({
 
   function submit() {
     if (!valid) return
-    onAdd({
-      id: uid('e'),
+    onSave({
+      id: initial?.id ?? uid('e'),
       date,
       description: description.trim(),
       category,
@@ -154,7 +159,7 @@ export function AddExpenseRow({
             </Button>
             <Button size="sm" onClick={submit} disabled={!valid} className="gap-1">
               <Check className="size-4" aria-hidden />
-              Add
+              {initial ? 'Save' : 'Add'}
             </Button>
           </div>
         </div>

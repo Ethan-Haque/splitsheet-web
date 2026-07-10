@@ -88,6 +88,7 @@ export type InvitePreview = { tripName: string; expiresAt: string | null }
 export type TripPatch = Partial<
   Pick<Trip, 'name' | 'location' | 'startDate' | 'endDate' | 'status' | 'cover'>
 >
+export type ExpensePatch = Partial<NewExpense>
 
 export const api = {
   me: () => request<AuthUser>('/api/auth/me'),
@@ -132,6 +133,11 @@ export const api = {
     request<Expense>(`/api/trips/${tripId}/expenses`, { method: 'POST', json: body }),
   addExpenses: (tripId: string, body: NewExpense[]) =>
     request<Expense[]>(`/api/trips/${tripId}/expenses/bulk`, { method: 'POST', json: body }),
+  updateExpense: (tripId: string, expenseId: string, body: ExpensePatch) =>
+    request<Expense>(`/api/trips/${tripId}/expenses/${expenseId}`, {
+      method: 'PATCH',
+      json: body,
+    }),
   deleteExpense: (tripId: string, expenseId: string) =>
     request<void>(`/api/trips/${tripId}/expenses/${expenseId}`, { method: 'DELETE' }),
 

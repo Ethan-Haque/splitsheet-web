@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -15,13 +16,14 @@ import {
 } from '@/lib/expense-data'
 import { BalanceAmount } from '@/components/balance-amount'
 import { PersonAvatar } from '@/components/person-avatar'
-import { AddExpenseRow } from '@/components/add-expense-row'
+import { ExpenseFormRow } from '@/components/add-expense-row'
 import {
   COL,
   LedgerCard,
   LedgerFooterRow,
   LedgerHeaderRow,
   RowDeleteButton,
+  RowEditButton,
   SheetHeader,
   Stat,
 } from '@/components/ledger'
@@ -32,6 +34,9 @@ const DIRECTION_CAPTION = {
   even: 'settled up',
 } as const
 
+/** Row tail holding the edit + delete buttons; wider than the shared COL.gutter. */
+const ACTIONS_GUTTER = 'w-13 shrink-0'
+
 export function OverviewSheet({
   data,
   balances,
@@ -39,6 +44,7 @@ export function OverviewSheet({
   adding,
   onAdd,
   onCancelAdd,
+  onUpdate,
   onDelete,
 }: {
   data: TripData
@@ -47,8 +53,10 @@ export function OverviewSheet({
   adding: boolean
   onAdd: (e: Expense) => void
   onCancelAdd: () => void
+  onUpdate: (e: Expense) => void
   onDelete: (id: string) => void
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null)
   const total = tripTotal(data)
   const perPerson = data.people.length
     ? round2(total / data.people.length)
@@ -74,11 +82,11 @@ export function OverviewSheet({
           <span className={COL.payer}>Paid by</span>
           <span className="hidden w-28 shrink-0 lg:block">Split</span>
           <span className={COL.money}>Amount</span>
-          <span className={COL.gutter} />
+          <span className={ACTIONS_GUTTER} />
         </LedgerHeaderRow>
 
         {adding && (
-          <AddExpenseRow data={data} onAdd={onAdd} onCancel={onCancelAdd} />
+          <ExpenseFormRow data={data} onSave={onAdd} onCancel={onCancelAdd} />
         )}
 
         {data.expenses.length === 0 && !adding && (
@@ -87,9 +95,28 @@ export function OverviewSheet({
           </p>
         )}
 
-        {data.expenses.map((e) => (
-          <ExpenseRow key={e.id} data={data} expense={e} onDelete={onDelete} />
-        ))}
+        {data.expenses.map((e) =>
+          e.id === editingId ? (
+            <ExpenseFormRow
+              key={e.id}
+              data={data}
+              initial={e}
+              onSave={(updated) => {
+                onUpdate(updated)
+                setEditingId(null)
+              }}
+              onCancel={() => setEditingId(null)}
+            />
+          ) : (
+            <ExpenseRow
+              key={e.id}
+              data={data}
+              expense={e}
+              onEdit={() => setEditingId(e.id)}
+              onDelete={onDelete}
+            />
+          ),
+        )}
 
         <LedgerFooterRow>
           <span className="flex-1 font-semibold text-foreground">
@@ -103,7 +130,7 @@ export function OverviewSheet({
           >
             {formatMoney(total, data.currency)}
           </span>
-          <span className={COL.gutter} />
+          <span className={ACTIONS_GUTTER} />
         </LedgerFooterRow>
       </LedgerCard>
 
@@ -187,10 +214,12 @@ export function OverviewSheet({
 function ExpenseRow({
   data,
   expense: e,
+  onEdit,
   onDelete,
 }: {
   data: TripData
   expense: Expense
+  onEdit: () => void
   onDelete: (id: string) => void
 }) {
   const payer = personById(data, e.paidBy)
@@ -210,6 +239,7 @@ function ExpenseRow({
           <span className="font-mono tabular-nums text-foreground">
             {formatMoney(e.amount, data.currency)}
           </span>
+          <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
           <RowDeleteButton
             label={`Delete ${e.description}`}
             onClick={() => onDelete(e.id)}
@@ -258,10 +288,13 @@ function ExpenseRow({
         <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
           {formatMoney(e.amount, data.currency)}
         </span>
-        <RowDeleteButton
-          label={`Delete ${e.description}`}
-          onClick={() => onDelete(e.id)}
-        />
+        <span className={cn(ACTIONS_GUTTER, 'flex items-center justify-end gap-1')}>
+          <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
+          <RowDeleteButton
+            label={`Delete ${e.description}`}
+            onClick={() => onDelete(e.id)}
+          />
+        </span>
       </div>
     </div>
   )

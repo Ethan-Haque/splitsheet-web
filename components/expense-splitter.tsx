@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { errorMessage } from '@/lib/api'
 import { computeBalances, computeSettlements } from '@/lib/expense-data'
 import { parseStatement, type StatementParseResult } from '@/lib/csv-import'
+import { useCurrentUser } from '@/lib/auth-store'
 import { useTrip } from '@/lib/trips-store'
 import type { Trip } from '@/lib/trips-data'
 import { SpreadsheetToolbar } from '@/components/spreadsheet-toolbar'
@@ -12,6 +13,7 @@ import { OverviewSheet } from '@/components/overview-sheet'
 import { PeopleSheet } from '@/components/people-sheet'
 import { PersonSheet } from '@/components/person-sheet'
 import { ImportReviewSheet } from '@/components/import-review-sheet'
+import { TripSettingsSheet } from '@/components/trip-settings-sheet'
 
 export function ExpenseSplitter({
   trip,
@@ -20,10 +22,12 @@ export function ExpenseSplitter({
   trip: Trip
   onBack?: () => void
 }) {
+  const user = useCurrentUser()
   const actions = useTrip(trip.id)
   const [activePersonId, setActivePersonId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [managingPeople, setManagingPeople] = useState(false)
+  const [managingTrip, setManagingTrip] = useState(false)
   const [importReview, setImportReview] =
     useState<StatementParseResult | null>(null)
 
@@ -39,6 +43,7 @@ export function ExpenseSplitter({
       setAdding(false)
       setImportReview(null)
       setManagingPeople(false)
+      setManagingTrip(false)
     }
   }
 
@@ -46,6 +51,7 @@ export function ExpenseSplitter({
     setActivePersonId(null)
     setImportReview(null)
     setManagingPeople(false)
+    setManagingTrip(false)
     setAdding(true)
   }
 
@@ -53,7 +59,16 @@ export function ExpenseSplitter({
     setActivePersonId(null)
     setImportReview(null)
     setAdding(false)
+    setManagingTrip(false)
     setManagingPeople(true)
+  }
+
+  function startTripSettings() {
+    setActivePersonId(null)
+    setImportReview(null)
+    setAdding(false)
+    setManagingPeople(false)
+    setManagingTrip(true)
   }
 
   async function handleImportFile(file: File) {
@@ -61,6 +76,7 @@ export function ExpenseSplitter({
     setActivePersonId(null)
     setAdding(false)
     setManagingPeople(false)
+    setManagingTrip(false)
   }
 
   const activePerson = activePersonId
@@ -80,11 +96,22 @@ export function ExpenseSplitter({
         onAddExpense={startAdd}
         onImportFile={handleImportFile}
         onManagePeople={startManagePeople}
+        onTripSettings={startTripSettings}
         onBack={onBack}
       />
 
       <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        {managingPeople ? (
+        {managingTrip ? (
+          <TripSettingsSheet
+            data={trip}
+            canDelete={
+              trip.people.find((p) => p.userId === user.id)?.role === 'owner'
+            }
+            onSave={actions.update}
+            onDelete={actions.deleteTrip}
+            onClose={() => setManagingTrip(false)}
+          />
+        ) : managingPeople ? (
           <PeopleSheet
             tripId={trip.id}
             data={trip}
@@ -130,6 +157,10 @@ export function ExpenseSplitter({
               }
             }}
             onCancelAdd={() => setAdding(false)}
+            onUpdate={(e) => {
+              const { id, ...body } = e
+              run(actions.updateExpense(id, body))
+            }}
             onDelete={(id) => run(actions.deleteExpense(id))}
           />
         )}

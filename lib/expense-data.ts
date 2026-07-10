@@ -7,6 +7,7 @@ export type Person = {
   color: ChartColor
   /** Account id of the linked user; null/absent for ghost members. */
   userId?: string | null
+  role?: 'owner' | 'member'
 }
 
 export type Expense = {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import { ArrowLeft, Plus, Table2, Upload, Users } from 'lucide-react'
+import { ArrowLeft, Plus, Settings2, Table2, Upload, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatMoney, tripTotal, type TripData } from '@/lib/expense-data'
 
@@ -11,6 +11,7 @@ export function SpreadsheetToolbar({
   onAddExpense,
   onImportFile,
   onManagePeople,
+  onTripSettings,
   onBack,
 }: {
   data: TripData
@@ -18,6 +19,7 @@ export function SpreadsheetToolbar({
   onAddExpense: () => void
   onImportFile: (file: File) => void
   onManagePeople: () => void
+  onTripSettings: () => void
   onBack?: () => void
 }) {
   const total = tripTotal(data)
@@ -83,6 +85,15 @@ export function SpreadsheetToolbar({
               e.target.value = ''
             }}
           />
+          <Button
+            variant="outline"
+            onClick={onTripSettings}
+            className="gap-1.5"
+            aria-label="Trip settings"
+          >
+            <Settings2 className="size-4" aria-hidden />
+            <span className="hidden lg:inline">Settings</span>
+          </Button>
           <Button
             variant="outline"
             onClick={onManagePeople}
