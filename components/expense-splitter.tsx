@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from 'react'
 import { errorMessage } from '@/lib/api'
-import { computeBalances, computeSettlements } from '@/lib/expense-data'
+import {
+  computeBalances,
+  computeSettlements,
+  uid,
+  type Transfer,
+} from '@/lib/expense-data'
 import { parseStatement, type StatementParseResult } from '@/lib/csv-import'
 import { useCurrentUser } from '@/lib/auth-store'
 import { useTrip } from '@/lib/trips-store'
@@ -32,7 +37,7 @@ export function ExpenseSplitter({
     useState<StatementParseResult | null>(null)
 
   const balances = useMemo(() => computeBalances(trip), [trip])
-  const settlements = useMemo(
+  const transfers = useMemo(
     () => computeSettlements(trip, balances),
     [trip, balances],
   )
@@ -88,6 +93,20 @@ export function ExpenseSplitter({
     mutation.catch((err) => window.alert(errorMessage(err)))
   }
 
+  /** Records a suggested settle-up transfer as an actual payment. */
+  function recordSettlement(t: Transfer) {
+    run(
+      actions.addSettlement({
+        id: uid('s'),
+        from: t.from,
+        to: t.to,
+        date: new Date().toISOString().slice(0, 10),
+        note: '',
+        amount: t.amount,
+      }),
+    )
+  }
+
   return (
     <div className="flex h-dvh flex-col bg-background">
       <SpreadsheetToolbar
@@ -138,15 +157,18 @@ export function ExpenseSplitter({
             data={trip}
             person={activePerson}
             balances={balances}
-            settlements={settlements}
+            transfers={transfers}
             onAddCharge={(c) => run(actions.addCharge(c))}
             onDeleteCharge={(id) => run(actions.deleteCharge(id))}
+            onRecordSettlement={recordSettlement}
           />
         ) : (
           <OverviewSheet
             data={trip}
             balances={balances}
-            settlements={settlements}
+            transfers={transfers}
+            onRecordSettlement={recordSettlement}
+            onDeleteSettlement={(id) => run(actions.deleteSettlement(id))}
             adding={adding}
             onAdd={async (e) => {
               try {

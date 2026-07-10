@@ -31,12 +31,23 @@ export type DirectCharge = {
   amount: number
 }
 
+/** A recorded payment: `from` paid `to` to settle up. */
+export type Settlement = {
+  id: string
+  from: string
+  to: string
+  date: string // ISO yyyy-mm-dd
+  note: string
+  amount: number
+}
+
 export type TripData = {
   name: string
   currency: string
   people: Person[]
   expenses: Expense[]
   charges: DirectCharge[]
+  settlements: Settlement[]
 }
 
 export const CATEGORIES = [
@@ -95,6 +106,12 @@ export function computeBalances(data: TripData): Record<string, number> {
     if (bal[c.to] !== undefined) bal[c.to] += c.amount
   }
 
+  // A recorded payment moves the payer's balance up and the payee's down.
+  for (const s of data.settlements) {
+    if (bal[s.from] !== undefined) bal[s.from] += s.amount
+    if (bal[s.to] !== undefined) bal[s.to] -= s.amount
+  }
+
   return bal
 }
 
@@ -112,13 +129,14 @@ export function tripTotal(data: TripData): number {
   return data.expenses.reduce((s, e) => s + e.amount, 0)
 }
 
-export type Settlement = { from: string; to: string; amount: number }
+/** A suggested settle-up payment (not yet recorded). */
+export type Transfer = { from: string; to: string; amount: number }
 
 /** Greedy minimal settlement plan from net balances. */
 export function computeSettlements(
   data: TripData,
   balances: Record<string, number> = computeBalances(data),
-): Settlement[] {
+): Transfer[] {
   const debtors: { id: string; amt: number }[] = []
   const creditors: { id: string; amt: number }[] = []
 
@@ -131,7 +149,7 @@ export function computeSettlements(
   debtors.sort((a, b) => b.amt - a.amt)
   creditors.sort((a, b) => b.amt - a.amt)
 
-  const settlements: Settlement[] = []
+  const settlements: Transfer[] = []
   let i = 0
   let j = 0
   while (i < debtors.length && j < creditors.length) {

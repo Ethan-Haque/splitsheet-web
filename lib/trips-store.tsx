@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { DirectCharge, Expense, Person } from '@/lib/expense-data'
+import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
 import { COVER_GRADIENTS, type Trip } from '@/lib/trips-data'
 import {
   api,
@@ -18,6 +18,7 @@ import {
   type NewCharge,
   type NewExpense,
   type NewMember,
+  type NewSettlement,
   type TripPatch,
 } from '@/lib/api'
 
@@ -47,6 +48,11 @@ function chargeBody(c: DirectCharge): NewCharge {
   return { from, to, description, amount }
 }
 
+function settlementBody(s: Settlement): NewSettlement {
+  const { from, to, date, note, amount } = s
+  return { from, to, date, note, amount }
+}
+
 type TripsContextValue = {
   trips: Trip[]
   /** False until the first GET /api/trips has resolved. */
@@ -70,6 +76,8 @@ type TripsContextValue = {
   deleteExpense: (tripId: string, expenseId: string) => Promise<void>
   addCharge: (tripId: string, charge: DirectCharge) => Promise<void>
   deleteCharge: (tripId: string, chargeId: string) => Promise<void>
+  addSettlement: (tripId: string, settlement: Settlement) => Promise<void>
+  deleteSettlement: (tripId: string, settlementId: string) => Promise<void>
   /** Re-fetches all trips (used after the legacy-localStorage import). */
   reloadTrips: () => Promise<void>
 }
@@ -219,6 +227,20 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
           charges: t.charges.filter((c) => c.id !== chargeId),
         }))
       },
+      addSettlement: async (tripId, settlement) => {
+        const created = await api.addSettlement(tripId, settlementBody(settlement))
+        patchTrip(tripId, (t) => ({
+          ...t,
+          settlements: [...t.settlements, created],
+        }))
+      },
+      deleteSettlement: async (tripId, settlementId) => {
+        await api.deleteSettlement(tripId, settlementId)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          settlements: t.settlements.filter((s) => s.id !== settlementId),
+        }))
+      },
     }),
     [trips, loadError, reloadTrips, patchTrip],
   )
@@ -246,6 +268,8 @@ export function useTrip(tripId: string) {
     deleteExpense,
     addCharge,
     deleteCharge,
+    addSettlement,
+    deleteSettlement,
   } = useTrips()
   return useMemo(
     () => ({
@@ -261,6 +285,9 @@ export function useTrip(tripId: string) {
       deleteExpense: (expenseId: string) => deleteExpense(tripId, expenseId),
       addCharge: (charge: DirectCharge) => addCharge(tripId, charge),
       deleteCharge: (chargeId: string) => deleteCharge(tripId, chargeId),
+      addSettlement: (settlement: Settlement) => addSettlement(tripId, settlement),
+      deleteSettlement: (settlementId: string) =>
+        deleteSettlement(tripId, settlementId),
     }),
     [
       tripId,
@@ -275,6 +302,8 @@ export function useTrip(tripId: string) {
       deleteExpense,
       addCharge,
       deleteCharge,
+      addSettlement,
+      deleteSettlement,
     ],
   )
 }

@@ -13,9 +13,11 @@ import {
   type DirectCharge,
   type Expense,
   type Person,
-  type Settlement,
+  type Transfer,
   type TripData,
 } from '@/lib/expense-data'
+import { HandCoins } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
 import { PersonAvatar } from '@/components/person-avatar'
 import { PersonCharges } from '@/components/person-charges'
@@ -37,23 +39,25 @@ export function PersonSheet({
   data,
   person,
   balances,
-  settlements,
+  transfers,
   onAddCharge,
   onDeleteCharge,
+  onRecordSettlement,
 }: {
   data: TripData
   person: Person
   balances: Record<string, number>
-  settlements: Settlement[]
+  transfers: Transfer[]
   onAddCharge: (c: DirectCharge) => void
   onDeleteCharge: (id: string) => void
+  onRecordSettlement: (t: Transfer) => void
 }) {
   const net = round2(balances[person.id] ?? 0)
   const paid = totalPaidBy(data, person.id)
   const share = totalShareOf(data, person.id)
 
-  const mySettlements = settlements.filter(
-    (s) => s.from === person.id || s.to === person.id,
+  const myTransfers = transfers.filter(
+    (t) => t.from === person.id || t.to === person.id,
   )
 
   return (
@@ -106,12 +110,12 @@ export function PersonSheet({
         {person.name}&apos;s settle-up
       </h3>
       <LedgerCard>
-        {mySettlements.length === 0 ? (
+        {myTransfers.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
             {person.name} is all settled up.
           </p>
         ) : (
-          mySettlements.map((s) => {
+          myTransfers.map((s) => {
             const from = personById(data, s.from)
             const to = personById(data, s.to)
             if (!from || !to) return null
@@ -119,7 +123,7 @@ export function PersonSheet({
             return (
               <div
                 key={`${s.from}-${s.to}`}
-                className="flex items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-b-0"
+                className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-b-0"
               >
                 <span
                   className={cn(
@@ -145,6 +149,16 @@ export function PersonSheet({
                 >
                   {formatMoney(s.amount, data.currency)}
                 </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onRecordSettlement(s)}
+                  className="gap-1"
+                  title={`Record that ${from.name} paid ${to.name}`}
+                >
+                  <HandCoins className="size-3.5" aria-hidden />
+                  Mark paid
+                </Button>
               </div>
             )
           })

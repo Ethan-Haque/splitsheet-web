@@ -1,4 +1,4 @@
-import type { DirectCharge, Expense, Person } from '@/lib/expense-data'
+import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
 import type { Trip, TripStatus } from '@/lib/trips-data'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
@@ -68,6 +68,7 @@ async function request<T>(
 
 export type NewExpense = Omit<Expense, 'id'>
 export type NewCharge = Omit<DirectCharge, 'id'>
+export type NewSettlement = Omit<Settlement, 'id'>
 export type NewTrip = {
   name: string
   location?: string
@@ -148,4 +149,11 @@ export const api = {
     request<DirectCharge>(`/api/trips/${tripId}/charges`, { method: 'POST', json: body }),
   deleteCharge: (tripId: string, chargeId: string) =>
     request<void>(`/api/trips/${tripId}/charges/${chargeId}`, { method: 'DELETE' }),
+
+  addSettlement: (tripId: string, body: NewSettlement) =>
+    request<Settlement>(`/api/trips/${tripId}/settlements`, { method: 'POST', json: body }),
+  deleteSettlement: (tripId: string, settlementId: string) =>
+    request<void>(`/api/trips/${tripId}/settlements/${settlementId}`, {
+      method: 'DELETE',
+    }),
 }

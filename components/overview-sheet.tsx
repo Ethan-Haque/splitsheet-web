@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, HandCoins } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
@@ -11,9 +11,10 @@ import {
   round2,
   tripTotal,
   type Expense,
-  type Settlement,
+  type Transfer,
   type TripData,
 } from '@/lib/expense-data'
+import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
 import { PersonAvatar } from '@/components/person-avatar'
 import { ExpenseFormRow } from '@/components/add-expense-row'
@@ -40,21 +41,25 @@ const ACTIONS_GUTTER = 'w-13 shrink-0'
 export function OverviewSheet({
   data,
   balances,
-  settlements,
+  transfers,
   adding,
   onAdd,
   onCancelAdd,
   onUpdate,
   onDelete,
+  onRecordSettlement,
+  onDeleteSettlement,
 }: {
   data: TripData
   balances: Record<string, number>
-  settlements: Settlement[]
+  transfers: Transfer[]
   adding: boolean
   onAdd: (e: Expense) => void
   onCancelAdd: () => void
   onUpdate: (e: Expense) => void
   onDelete: (id: string) => void
+  onRecordSettlement: (t: Transfer) => void
+  onDeleteSettlement: (id: string) => void
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const total = tripTotal(data)
@@ -166,19 +171,19 @@ export function OverviewSheet({
       {/* Settlement plan */}
       <SheetHeading title="Settle up" className="mt-8" />
       <LedgerCard>
-        {settlements.length === 0 ? (
+        {transfers.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
             Everyone is squared up. Nothing to settle.
           </p>
         ) : (
-          settlements.map((s) => {
-            const from = personById(data, s.from)
-            const to = personById(data, s.to)
+          transfers.map((t) => {
+            const from = personById(data, t.from)
+            const to = personById(data, t.to)
             if (!from || !to) return null
             return (
               <div
-                key={`${s.from}-${s.to}`}
-                className="flex items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-b-0"
+                key={`${t.from}-${t.to}`}
+                className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-b-0"
               >
                 <div className="flex items-center gap-2">
                   <PersonAvatar person={from} size="sm" />
@@ -195,17 +200,78 @@ export function OverviewSheet({
                   <span className="font-medium text-foreground">{to.name}</span>
                 </div>
                 <span className="ml-auto font-mono font-semibold tabular-nums text-primary">
-                  {formatMoney(s.amount, data.currency)}
+                  {formatMoney(t.amount, data.currency)}
                 </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onRecordSettlement(t)}
+                  className="gap-1"
+                  title={`Record that ${from.name} paid ${to.name}`}
+                >
+                  <HandCoins className="size-3.5" aria-hidden />
+                  Mark paid
+                </Button>
               </div>
             )
           })
         )}
       </LedgerCard>
 
+      {/* Recorded payments */}
+      {data.settlements.length > 0 && (
+        <>
+          <SheetHeading
+            title="Payments"
+            subtitle="Settle-up payments already recorded. Balances above account for these."
+            className="mt-8"
+          />
+          <LedgerCard>
+            {data.settlements.map((s) => {
+              const from = personById(data, s.from)
+              const to = personById(data, s.to)
+              if (!from || !to) return null
+              return (
+                <div
+                  key={s.id}
+                  className="group flex items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-b-0"
+                >
+                  <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">
+                    {formatDate(s.date)}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <PersonAvatar person={from} size="sm" />
+                    <span className="font-medium text-foreground">
+                      {from.name}
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">paid</span>
+                  <div className="flex items-center gap-2">
+                    <PersonAvatar person={to} size="sm" />
+                    <span className="font-medium text-foreground">{to.name}</span>
+                  </div>
+                  {s.note && (
+                    <span className="hidden truncate text-xs text-muted-foreground sm:inline">
+                      {s.note}
+                    </span>
+                  )}
+                  <span className="ml-auto font-mono tabular-nums text-foreground">
+                    {formatMoney(s.amount, data.currency)}
+                  </span>
+                  <RowDeleteButton
+                    label={`Delete payment from ${from.name} to ${to.name}`}
+                    onClick={() => onDeleteSettlement(s.id)}
+                  />
+                </div>
+              )
+            })}
+          </LedgerCard>
+        </>
+      )}
+
       <p className="mt-3 text-xs text-muted-foreground">
-        Balances include equal splits from this sheet plus any person-to-person
-        charges added on the individual tabs.
+        Balances include equal splits from this sheet, person-to-person charges
+        from the individual tabs, and recorded settle-up payments.
       </p>
     </div>
   )
