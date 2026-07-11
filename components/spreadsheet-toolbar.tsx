@@ -1,8 +1,23 @@
 'use client'
 
 import { useRef } from 'react'
-import { ArrowLeft, Plus, Settings2, Table2, Upload, Users } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import {
+  ArrowLeft,
+  Download,
+  Plus,
+  Settings2,
+  Table2,
+  Upload,
+  Users,
+} from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import {
+  buildLedgerCsv,
+  buildSettleUpCsv,
+  downloadCsv,
+  exportFileName,
+} from '@/lib/csv-export'
 import { formatMoney, tripTotal, type TripData } from '@/lib/expense-data'
 
 export function SpreadsheetToolbar({
@@ -24,6 +39,13 @@ export function SpreadsheetToolbar({
 }) {
   const total = tripTotal(data)
   const fileRef = useRef<HTMLInputElement>(null)
+  const exportMenu = useRef<HTMLDetailsElement>(null)
+
+  function exportCsv(kind: 'ledger' | 'settle-up') {
+    if (exportMenu.current) exportMenu.current.open = false
+    const text = kind === 'ledger' ? buildLedgerCsv(data) : buildSettleUpCsv(data)
+    downloadCsv(exportFileName(data.name, kind), text)
+  }
 
   return (
     <header className="overflow-hidden border-b border-border bg-card [scrollbar-gutter:stable]">
@@ -66,7 +88,7 @@ export function SpreadsheetToolbar({
           {/* Total lives in the overview footer on phones */}
           <div className="hidden text-right sm:block">
             <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
-              {formatMoney(total, data.currency)}
+              {formatMoney(total, data.currencyCode)}
             </div>
             <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
               Trip total
@@ -112,6 +134,32 @@ export function SpreadsheetToolbar({
             <Upload className="size-4" aria-hidden />
             <span className="hidden sm:inline">Import</span>
           </Button>
+          <details ref={exportMenu} className="relative">
+            <summary
+              className={cn(
+                buttonVariants({ variant: 'outline' }),
+                'list-none gap-1.5 [&::-webkit-details-marker]:hidden',
+              )}
+              aria-label="Export CSV"
+            >
+              <Download className="size-4" aria-hidden />
+              <span className="hidden lg:inline">Export</span>
+            </summary>
+            <div className="absolute right-0 z-20 mt-1 flex w-44 flex-col rounded-md border border-border bg-card p-1 shadow-lg">
+              <button
+                onClick={() => exportCsv('ledger')}
+                className="rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
+              >
+                Ledger CSV
+              </button>
+              <button
+                onClick={() => exportCsv('settle-up')}
+                className="rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
+              >
+                Settle-up CSV
+              </button>
+            </div>
+          </details>
           <Button onClick={onAddExpense} className="gap-1.5">
             <Plus className="size-4" aria-hidden />
             <span className="hidden sm:inline">Add expense</span>
