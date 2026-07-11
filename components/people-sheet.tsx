@@ -3,12 +3,14 @@
 import { useState } from 'react'
 import { Copy, Link, Mail, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { api, errorMessage, type Friend, type InviteCode } from '@/lib/api'
+import { api, type Friend, type InviteCode } from '@/lib/api'
 import { copyText, INVITE_EXPIRY_DAYS, inviteUrl } from '@/lib/invites'
 import { useCurrentUser } from '@/lib/auth-store'
 import { useFriends } from '@/lib/friends-store'
 import type { Person, TripData } from '@/lib/expense-data'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { useErrorToast } from '@/components/ui/toast'
 import { LedgerCard, RowDeleteButton, SheetHeader, Stat } from '@/components/ledger'
 import { CHART_BG, friendColor, PersonAvatar } from '@/components/person-avatar'
 import {
@@ -34,6 +36,8 @@ export function PeopleSheet({
 }) {
   const user = useCurrentUser()
   const { friends, loaded: friendsLoaded } = useFriends()
+  const confirm = useConfirm()
+  const toastError = useErrorToast()
 
   const [busy, setBusy] = useState(false)
   const [invite, setInvite] = useState<MintedInvite | null>(null)
@@ -43,14 +47,14 @@ export function PeopleSheet({
     (f) => !data.people.some((p) => p.userId === f.id),
   )
 
-  /** Row-button actions: failures surface as alerts. */
+  /** Row-button actions: failures surface as toasts. */
   async function run(action: () => Promise<void>) {
     if (busy) return
     setBusy(true)
     try {
       await action()
     } catch (err) {
-      window.alert(errorMessage(err))
+      toastError(err)
     } finally {
       setBusy(false)
     }
@@ -146,9 +150,13 @@ export function PeopleSheet({
               {!isYou && (
                 <RowDeleteButton
                   label={`Remove ${p.name}`}
-                  onClick={() => {
-                    if (!window.confirm(`Remove ${p.name} from this trip?`)) return
-                    void run(() => onRemoveMember(p.id))
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: `Remove ${p.name} from this trip?`,
+                      confirmLabel: 'Remove',
+                      destructive: true,
+                    })
+                    if (ok) void run(() => onRemoveMember(p.id))
                   }}
                 />
               )}
@@ -172,11 +180,7 @@ export function PeopleSheet({
                   key={f.id}
                   type="button"
                   disabled={busy}
-                  onClick={() =>
-                    void addFriendMember(f).catch((err) =>
-                      window.alert(errorMessage(err)),
-                    )
-                  }
+                  onClick={() => void addFriendMember(f).catch(toastError)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-input px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
                 >
                   <span

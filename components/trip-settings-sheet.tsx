@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Check, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { errorMessage, type TripPatch } from '@/lib/api'
+import type { TripPatch } from '@/lib/api'
 import {
   COVER_GRADIENTS,
   CURRENCIES,
@@ -11,6 +11,8 @@ import {
   type TripStatus,
 } from '@/lib/trips-data'
 import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { useErrorToast } from '@/components/ui/toast'
 import { SheetHeader, Stat } from '@/components/ledger'
 
 const STATUS_OPTIONS: { value: TripStatus; label: string; hint: string }[] = [
@@ -40,6 +42,8 @@ export function TripSettingsSheet({
   const [cover, setCover] = useState(data.cover)
   const [currencyCode, setCurrencyCode] = useState(data.currencyCode)
   const [busy, setBusy] = useState(false)
+  const confirm = useConfirm()
+  const toastError = useErrorToast()
 
   const dirty =
     location !== data.location ||
@@ -57,7 +61,7 @@ export function TripSettingsSheet({
       await onSave({ location, startDate, endDate, status, cover, currencyCode })
       onClose()
     } catch (err) {
-      window.alert(errorMessage(err))
+      toastError(err)
     } finally {
       setBusy(false)
     }
@@ -65,18 +69,19 @@ export function TripSettingsSheet({
 
   async function remove() {
     if (busy) return
-    if (
-      !window.confirm(
-        `Delete "${data.name}" and all of its expenses? This cannot be undone.`,
-      )
-    ) {
-      return
-    }
+    const ok = await confirm({
+      title: `Delete "${data.name}"?`,
+      description:
+        'Deletes the trip and all of its expenses for everyone. This cannot be undone.',
+      confirmLabel: 'Delete trip',
+      destructive: true,
+    })
+    if (!ok) return
     setBusy(true)
     try {
       await onDelete()
     } catch (err) {
-      window.alert(errorMessage(err))
+      toastError(err)
       setBusy(false)
     }
   }

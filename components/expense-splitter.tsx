@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { errorMessage } from '@/lib/api'
 import {
   computeBalances,
   computeSettlements,
@@ -19,6 +18,8 @@ import { PeopleSheet } from '@/components/people-sheet'
 import { PersonSheet } from '@/components/person-sheet'
 import { ImportReviewSheet } from '@/components/import-review-sheet'
 import { TripSettingsSheet } from '@/components/trip-settings-sheet'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { useErrorToast } from '@/components/ui/toast'
 
 export function ExpenseSplitter({
   trip,
@@ -29,6 +30,8 @@ export function ExpenseSplitter({
 }) {
   const user = useCurrentUser()
   const actions = useTrip(trip.id)
+  const confirm = useConfirm()
+  const toastError = useErrorToast()
   const [activePersonId, setActivePersonId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [managingPeople, setManagingPeople] = useState(false)
@@ -90,7 +93,17 @@ export function ExpenseSplitter({
 
   /** Fire-and-forget a store mutation, surfacing API failures. */
   function run(mutation: Promise<void>) {
-    mutation.catch((err) => window.alert(errorMessage(err)))
+    mutation.catch(toastError)
+  }
+
+  async function deleteExpense(id: string) {
+    const ok = await confirm({
+      title: 'Delete this expense?',
+      description: 'This removes it for everyone on the trip.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    })
+    if (ok) run(actions.deleteExpense(id))
   }
 
   /** Records a suggested settle-up transfer as an actual payment. */
@@ -147,7 +160,7 @@ export function ExpenseSplitter({
                 await actions.addExpenses(expenses)
                 setImportReview(null)
               } catch (err) {
-                window.alert(errorMessage(err))
+                toastError(err)
               }
             }}
             onCancel={() => setImportReview(null)}
@@ -175,7 +188,7 @@ export function ExpenseSplitter({
                 await actions.addExpense(e)
                 setAdding(false)
               } catch (err) {
-                window.alert(errorMessage(err))
+                toastError(err)
               }
             }}
             onCancelAdd={() => setAdding(false)}
@@ -183,7 +196,7 @@ export function ExpenseSplitter({
               const { id, ...body } = e
               run(actions.updateExpense(id, body))
             }}
-            onDelete={(id) => run(actions.deleteExpense(id))}
+            onDelete={(id) => void deleteExpense(id)}
           />
         )}
       </main>

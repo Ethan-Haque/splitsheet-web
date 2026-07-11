@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react'
 import { Link, LogOut, Plus, Search, Table2, UserPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog'
+import { useErrorToast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
 import { ApiError, errorMessage } from '@/lib/api'
 import { parseInviteInput } from '@/lib/invites'
@@ -303,6 +305,8 @@ function FriendsSection() {
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const confirm = useConfirm()
+  const toastError = useErrorToast()
 
   async function add() {
     const trimmed = email.trim()
@@ -323,9 +327,13 @@ function FriendsSection() {
     }
   }
 
-  function remove(friendId: string, name: string) {
-    if (!window.confirm(`Remove ${name} from your friends?`)) return
-    removeFriend(friendId).catch((err) => window.alert(errorMessage(err)))
+  async function remove(friendId: string, name: string) {
+    const ok = await confirm({
+      title: `Remove ${name} from your friends?`,
+      confirmLabel: 'Remove',
+      destructive: true,
+    })
+    if (ok) removeFriend(friendId).catch(toastError)
   }
 
   return (
@@ -371,7 +379,7 @@ function FriendsSection() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => remove(f.id, f.displayName)}
+                    onClick={() => void remove(f.id, f.displayName)}
                     aria-label={`Remove ${f.displayName}`}
                     className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                   >

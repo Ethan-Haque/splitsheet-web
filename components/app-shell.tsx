@@ -7,6 +7,8 @@ import { CreateTripSheet } from '@/components/create-trip-sheet'
 import { Dashboard } from '@/components/dashboard'
 import { ExpenseSplitter } from '@/components/expense-splitter'
 import { LegacyImportPrompt } from '@/components/legacy-import-prompt'
+import { ConfirmProvider } from '@/components/ui/confirm-dialog'
+import { ToastProvider } from '@/components/ui/toast'
 import { AuthProvider, useAuth } from '@/lib/auth-store'
 import { FriendsProvider } from '@/lib/friends-store'
 import { TripsProvider, useTrips } from '@/lib/trips-store'
@@ -14,9 +16,13 @@ import { tripById } from '@/lib/trips-data'
 
 export function AppShell() {
   return (
-    <AuthProvider>
-      <AuthGate />
-    </AuthProvider>
+    <ToastProvider>
+      <ConfirmProvider>
+        <AuthProvider>
+          <AuthGate />
+        </AuthProvider>
+      </ConfirmProvider>
+    </ToastProvider>
   )
 }
 
