@@ -53,7 +53,11 @@ export type Settlement = {
 
 export type TripData = {
   name: string
+  /** Display symbol (e.g. '¥'), used as an input adornment; ambiguous across
+      currencies — use `currencyCode` for formatting amounts. */
   currency: string
+  /** ISO 4217 code (e.g. 'JPY'). */
+  currencyCode: string
   people: Person[]
   expenses: Expense[]
   charges: DirectCharge[]
@@ -219,12 +223,28 @@ export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100
 }
 
-export function formatMoney(n: number, currency = '$'): string {
-  const sign = n < 0 ? '-' : ''
-  return `${sign}${currency}${Math.abs(n).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
+/* Locale is pinned to en-US (like formatDate below): components are
+   SSR-prerendered, and a viewer-dependent locale would hydrate differently. */
+const moneyFormatters = new Map<string, Intl.NumberFormat>()
+
+function moneyFormatter(currencyCode: string): Intl.NumberFormat {
+  let f = moneyFormatters.get(currencyCode)
+  if (!f) {
+    try {
+      f = new Intl.NumberFormat('en-US', { style: 'currency', currency: currencyCode })
+    } catch {
+      // Unknown/invalid code (bad data): fall back rather than crash a render.
+      f = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+    }
+    moneyFormatters.set(currencyCode, f)
+  }
+  return f
+}
+
+/** Format an amount in a currency given by ISO 4217 code. Zero-decimal
+    currencies (JPY, KRW, …) render without fraction digits. */
+export function formatMoney(n: number, currencyCode = 'USD'): string {
+  return moneyFormatter(currencyCode).format(n)
 }
 
 export function formatDate(iso: string): string {

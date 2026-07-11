@@ -67,12 +67,12 @@ export function PersonSheet({
         title={person.name}
         subtitle={`Personal ledger — the same trip entries, showing only ${person.name}'s share.`}
       >
-        <Stat label="Paid" value={formatMoney(paid, data.currency)} />
-        <Stat label="Owes share" value={formatMoney(share, data.currency)} />
+        <Stat label="Paid" value={formatMoney(paid, data.currencyCode)} />
+        <Stat label="Owes share" value={formatMoney(share, data.currencyCode)} />
         <div className="text-right">
           <BalanceAmount
             amount={net}
-            currency={data.currency}
+            currency={data.currencyCode}
             className="block text-xl font-semibold"
           />
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -147,7 +147,7 @@ export function PersonSheet({
                     paying ? 'text-destructive' : 'text-primary',
                   )}
                 >
-                  {formatMoney(s.amount, data.currency)}
+                  {formatMoney(s.amount, data.currencyCode)}
                 </span>
                 <Button
                   variant="outline"
@@ -197,18 +197,18 @@ function PersonExpenseRow({
           <span className="flex-1 truncate font-medium text-foreground">
             {e.description}
           </span>
-          <BalanceAmount amount={effect} currency={data.currency} />
+          <BalanceAmount amount={effect} currency={data.currencyCode} />
         </div>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className="font-mono">{formatDate(e.date)}</span>
           <span aria-hidden>·</span>
           <span className="truncate">
             {iPaid ? 'You' : payer?.name} paid{' '}
-            {formatMoney(e.amount, data.currency)}
+            {formatMoney(e.amount, data.currencyCode)}
           </span>
           <span aria-hidden>·</span>
           <span>
-            share {involved ? formatMoney(myShare, data.currency) : '—'}
+            share {involved ? formatMoney(myShare, data.currencyCode) : '—'}
           </span>
         </div>
       </div>
@@ -233,14 +233,14 @@ function PersonExpenseRow({
             'hidden font-mono tabular-nums text-muted-foreground md:block',
           )}
         >
-          {formatMoney(e.amount, data.currency)}
+          {formatMoney(e.amount, data.currencyCode)}
         </span>
         <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
-          {involved ? formatMoney(myShare, data.currency) : '—'}
+          {involved ? formatMoney(myShare, data.currencyCode) : '—'}
         </span>
         <BalanceAmount
           amount={effect}
-          currency={data.currency}
+          currency={data.currencyCode}
           className={COL.money}
         />
         <span className={COL.gutter} />

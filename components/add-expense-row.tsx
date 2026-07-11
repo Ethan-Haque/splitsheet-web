@@ -342,7 +342,7 @@ export function ExpenseFormRow({
           )}
           {splitUi === 'exact' && split.ok && !Number.isNaN(amountNum) && (
             <span className="text-xs text-muted-foreground">
-              adds up to {formatMoney(amountNum, data.currency)}
+              adds up to {formatMoney(amountNum, data.currencyCode)}
             </span>
           )}
         </div>

@@ -197,7 +197,7 @@ function Review({
         <Stat label="Selected" value={String(selectedCount)} />
         <Stat
           label="Selected total"
-          value={formatMoney(selectedTotal, data.currency)}
+          value={formatMoney(selectedTotal, data.currencyCode)}
         />
       </SheetHeader>
 
@@ -307,7 +307,7 @@ function Review({
                       !on && 'opacity-50',
                     )}
                   >
-                    {formatMoney(r.amount, data.currency)}
+                    {formatMoney(r.amount, data.currencyCode)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 pl-7 text-xs text-muted-foreground">
@@ -391,7 +391,7 @@ function Review({
                     !on && 'opacity-50',
                   )}
                 >
-                  {formatMoney(r.amount, data.currency)}
+                  {formatMoney(r.amount, data.currencyCode)}
                 </span>
               </div>
             </div>
@@ -408,7 +408,7 @@ function Review({
               'font-mono text-base font-semibold tabular-nums text-foreground',
             )}
           >
-            {formatMoney(selectedTotal, data.currency)}
+            {formatMoney(selectedTotal, data.currencyCode)}
           </span>
         </LedgerFooterRow>
       </LedgerCard>

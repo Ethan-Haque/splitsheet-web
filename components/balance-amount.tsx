@@ -14,6 +14,7 @@ export function BalanceAmount({
   className,
 }: {
   amount: number
+  /** ISO 4217 code (e.g. 'JPY'); defaults to USD. */
   currency?: string
   className?: string
 }) {

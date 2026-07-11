@@ -83,7 +83,7 @@ export function PersonCharges({
               )}
             >
               {owes ? '' : '+'}
-              {formatMoney(amt, data.currency)}
+              {formatMoney(amt, data.currencyCode)}
             </span>
           )
           const direction = (

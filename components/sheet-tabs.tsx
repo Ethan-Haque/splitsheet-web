@@ -40,7 +40,7 @@ export function SheetTabs({
           {p.name}
           <BalanceAmount
             amount={round2(balances[p.id] ?? 0)}
-            currency={data.currency}
+            currency={data.currencyCode}
             className="text-[10px]"
           />
         </TabButton>

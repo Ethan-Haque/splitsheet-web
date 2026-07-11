@@ -3,6 +3,7 @@ import {
   balanceDirection,
   computeBalances,
   computeSettlements,
+  formatMoney,
   round2,
   shareOf,
   type Expense,
@@ -27,6 +28,7 @@ function trip(overrides: Partial<TripData>): TripData {
   return {
     name: 'Test trip',
     currency: '$',
+    currencyCode: 'USD',
     people: [
       { id: 'a', name: 'Ana', color: 1 },
       { id: 'b', name: 'Ben', color: 2 },
@@ -223,5 +225,34 @@ describe('round2 and balanceDirection', () => {
     expect(balanceDirection(-0.005)).toBe('even')
     expect(balanceDirection(0.0051)).toBe('up')
     expect(balanceDirection(-0.0051)).toBe('down')
+  })
+})
+
+describe('formatMoney', () => {
+  it('formats USD with two decimals and grouping', () => {
+    expect(formatMoney(1234.5, 'USD')).toBe('$1,234.50')
+    expect(formatMoney(0, 'USD')).toBe('$0.00')
+  })
+
+  it('defaults to USD when no code is given', () => {
+    expect(formatMoney(12)).toBe('$12.00')
+  })
+
+  it('signs negative amounts', () => {
+    expect(formatMoney(-42.1, 'USD')).toBe('-$42.10')
+  })
+
+  it('renders zero-decimal currencies without fraction digits', () => {
+    expect(formatMoney(1500, 'JPY')).toBe('¥1,500')
+    expect(formatMoney(9800.4, 'KRW')).toBe('₩9,800')
+  })
+
+  it('disambiguates shared symbols by code', () => {
+    expect(formatMoney(10, 'CAD')).toBe('CA$10.00')
+    expect(formatMoney(10, 'MXN')).toBe('MX$10.00')
+  })
+
+  it('falls back to USD on an unknown currency code', () => {
+    expect(formatMoney(5, 'NOPE')).toBe('$5.00')
   })
 })
