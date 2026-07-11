@@ -25,6 +25,11 @@ import {
 /** Trailing delay before a rename is PATCHed (the input fires per keystroke). */
 const RENAME_DEBOUNCE_MS = 500
 
+/** How often a visible tab re-fetches trips to pick up other members' edits. */
+const REFRESH_INTERVAL_MS = 30_000
+/** Focus/visibility refreshes are skipped this soon after the previous one. */
+const MIN_REFRESH_GAP_MS = 5_000
+
 export type NewTripInput = {
   name: string
   location?: string
@@ -85,9 +90,22 @@ type TripsContextValue = {
 const TripsContext = createContext<TripsContextValue | null>(null)
 
 export function TripsProvider({ children }: { children: React.ReactNode }) {
-  const [trips, setTrips] = useState<Trip[] | null>(null)
+  const [trips, setTripsState] = useState<Trip[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const renameTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  // Bumped on every local mutation so an in-flight background re-fetch that
+  // started before the mutation can't overwrite it with stale data.
+  const mutationEpoch = useRef(0)
+  const refreshing = useRef(false)
+  const lastRefreshAt = useRef(0)
+
+  const setTrips = useCallback(
+    (update: React.SetStateAction<Trip[] | null>) => {
+      mutationEpoch.current++
+      setTripsState(update)
+    },
+    [],
+  )
 
   const reloadTrips = useCallback(async () => {
     try {
@@ -97,7 +115,40 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       setLoadError(errorMessage(err))
       throw err
     }
+  }, [setTrips])
+
+  /**
+   * Background re-fetch: never touches loadError (stale data beats a blank
+   * screen) and yields to anything the user is doing locally.
+   */
+  const silentRefresh = useCallback(async () => {
+    if (document.hidden || refreshing.current) return
+    if (Date.now() - lastRefreshAt.current < MIN_REFRESH_GAP_MS) return
+    if (renameTimers.current.size > 0) return // a rename PATCH is still pending
+    refreshing.current = true
+    const epoch = mutationEpoch.current
+    try {
+      const data = await api.listTrips()
+      lastRefreshAt.current = Date.now()
+      if (mutationEpoch.current === epoch) setTripsState(data)
+    } catch {
+      // Offline or flaky network: keep showing what we have.
+    } finally {
+      refreshing.current = false
+    }
   }, [])
+
+  useEffect(() => {
+    const refresh = () => void silentRefresh()
+    const timer = setInterval(refresh, REFRESH_INTERVAL_MS)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [silentRefresh])
 
   useEffect(() => {
     let cancelled = false
@@ -114,7 +165,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setTrips])
 
   const patchTrip = useCallback(
     (tripId: string, update: (trip: Trip) => Trip) => {
@@ -122,7 +173,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         prev ? prev.map((t) => (t.id === tripId ? update(t) : t)) : prev,
       )
     },
-    [],
+    [setTrips],
   )
 
   const value = useMemo<TripsContextValue>(
@@ -242,7 +293,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         }))
       },
     }),
-    [trips, loadError, reloadTrips, patchTrip],
+    [trips, loadError, reloadTrips, patchTrip, setTrips],
   )
 
   return <TripsContext.Provider value={value}>{children}</TripsContext.Provider>
