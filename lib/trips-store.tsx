@@ -10,22 +10,25 @@ import {
   useState,
 } from 'react'
 import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
-import { COVER_GRADIENTS, type Trip } from '@/lib/trips-data'
+import { COVER_GRADIENTS, type Trip, type TripSummary } from '@/lib/trips-data'
 import {
   api,
+  ApiError,
   errorMessage,
+  type ChargePatch,
   type ExpensePatch,
   type NewCharge,
   type NewExpense,
   type NewMember,
   type NewSettlement,
+  type SettlementPatch,
   type TripPatch,
 } from '@/lib/api'
 
 /** Trailing delay before a rename is PATCHed (the input fires per keystroke). */
 const RENAME_DEBOUNCE_MS = 500
 
-/** How often a visible tab re-fetches trips to pick up other members' edits. */
+/** How often a visible tab re-fetches to pick up other members' edits. */
 const REFRESH_INTERVAL_MS = 30_000
 /** Focus/visibility refreshes are skipped this soon after the previous one. */
 const MIN_REFRESH_GAP_MS = 5_000
@@ -58,12 +61,28 @@ function settlementBody(s: Settlement): NewSettlement {
   return { from, to, date, note, amount }
 }
 
+export type OpenTripStatus = 'idle' | 'loading' | 'ready' | 'notFound' | 'error'
+
 type TripsContextValue = {
-  trips: Trip[]
-  /** False until the first GET /api/trips has resolved. */
-  loaded: boolean
+  /** Slim dashboard rows; full data lives only on the open trip. */
+  summaries: TripSummary[]
+  /** False until the first summaries fetch has resolved. */
+  summariesLoaded: boolean
   /** Message from a failed initial load; retry with reloadTrips. */
   loadError: string | null
+  /** Re-fetches the summaries (used after the legacy-localStorage import). */
+  reloadTrips: () => Promise<void>
+
+  /** Full data for the trip route currently mounted, when status is 'ready'. */
+  openTrip: Trip | null
+  openTripStatus: OpenTripStatus
+  /** Message when openTripStatus is 'error'. */
+  openTripError: string | null
+  /** Called by the trip route: mount with its id, unmount with null. */
+  setOpenTripId: (tripId: string | null) => void
+  /** Retries loading the open trip after an error. */
+  reloadOpenTrip: () => void
+
   /** Creates a trip (with any initial members) and returns it, members included. */
   createTrip: (input: NewTripInput) => Promise<Trip>
   renameTrip: (tripId: string, name: string) => void
@@ -80,63 +99,149 @@ type TripsContextValue = {
   addExpenses: (tripId: string, expenses: Expense[]) => Promise<void>
   deleteExpense: (tripId: string, expenseId: string) => Promise<void>
   addCharge: (tripId: string, charge: DirectCharge) => Promise<void>
+  updateCharge: (tripId: string, chargeId: string, patch: ChargePatch) => Promise<void>
   deleteCharge: (tripId: string, chargeId: string) => Promise<void>
   addSettlement: (tripId: string, settlement: Settlement) => Promise<void>
+  updateSettlement: (
+    tripId: string,
+    settlementId: string,
+    patch: SettlementPatch,
+  ) => Promise<void>
   deleteSettlement: (tripId: string, settlementId: string) => Promise<void>
-  /** Re-fetches all trips (used after the legacy-localStorage import). */
-  reloadTrips: () => Promise<void>
 }
 
 const TripsContext = createContext<TripsContextValue | null>(null)
 
 export function TripsProvider({ children }: { children: React.ReactNode }) {
-  const [trips, setTripsState] = useState<Trip[] | null>(null)
+  const [summaries, setSummariesState] = useState<TripSummary[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [openTrip, setOpenTripRaw] = useState<Trip | null>(null)
+  const [openTripStatus, setOpenTripStatus] = useState<OpenTripStatus>('idle')
+  const [openTripError, setOpenTripError] = useState<string | null>(null)
+
   const renameTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  // Bumped on every local mutation so an in-flight background re-fetch that
-  // started before the mutation can't overwrite it with stale data.
+  // Bumped on every local mutation so an in-flight background fetch that
+  // started before the mutation can't overwrite it with stale data. One
+  // shared epoch guards both scopes: a trip mutation also staleness-poisons
+  // an in-flight summaries fetch (its totals changed too).
   const mutationEpoch = useRef(0)
   const refreshing = useRef(false)
   const lastRefreshAt = useRef(0)
+  // Set by mutations; the summaries re-fetch on the next dashboard visit.
+  const summariesStale = useRef(false)
+  const openTripId = useRef<string | null>(null)
+  // Mirror of openTrip for polling without re-subscribing the interval.
+  const openTripRef = useRef<Trip | null>(null)
+  useEffect(() => {
+    openTripRef.current = openTrip
+  }, [openTrip])
 
-  const setTrips = useCallback(
-    (update: React.SetStateAction<Trip[] | null>) => {
-      mutationEpoch.current++
-      setTripsState(update)
-    },
-    [],
-  )
+  /** Local mutation write: bumps the epoch and marks summaries stale. */
+  const patchTrip = useCallback((tripId: string, update: (trip: Trip) => Trip) => {
+    mutationEpoch.current++
+    summariesStale.current = true
+    setOpenTripRaw((prev) => (prev && prev.id === tripId ? update(prev) : prev))
+  }, [])
 
-  const reloadTrips = useCallback(async () => {
+  const loadSummaries = useCallback(async (opts: { silent?: boolean } = {}) => {
+    const epoch = mutationEpoch.current
     try {
-      setTrips(await api.listTrips())
-      setLoadError(null)
+      const data = await api.listTripSummaries()
+      lastRefreshAt.current = Date.now()
+      if (mutationEpoch.current === epoch) {
+        setSummariesState(data)
+        summariesStale.current = false
+        setLoadError(null)
+      }
     } catch (err) {
-      setLoadError(errorMessage(err))
-      throw err
+      // Background failures keep showing what we have.
+      if (!opts.silent) {
+        setLoadError(errorMessage(err))
+        throw err
+      }
     }
-  }, [setTrips])
+  }, [])
 
   /**
-   * Background re-fetch: never touches loadError (stale data beats a blank
-   * screen) and yields to anything the user is doing locally.
+   * Fetches (or with `since`, polls) the open trip. Ignores the response if
+   * the user navigated away or mutated locally while it was in flight.
    */
+  const loadOpenTrip = useCallback(async (tripId: string, since?: string) => {
+    const epoch = mutationEpoch.current
+    try {
+      const data = await api.getTrip(tripId, since)
+      lastRefreshAt.current = Date.now()
+      if (openTripId.current !== tripId) return
+      if ('unchanged' in data && data.unchanged) return
+      if (mutationEpoch.current === epoch) {
+        setOpenTripRaw(data as Trip)
+        setOpenTripStatus('ready')
+        setOpenTripError(null)
+      }
+    } catch (err) {
+      if (openTripId.current !== tripId) return
+      if (since) return // background poll: stale data beats a blank screen
+      if (err instanceof ApiError && err.status === 404) {
+        setOpenTripStatus('notFound')
+      } else {
+        setOpenTripError(errorMessage(err))
+        setOpenTripStatus('error')
+      }
+    }
+  }, [])
+
+  const setOpenTripId = useCallback(
+    (tripId: string | null) => {
+      if (openTripId.current === tripId) return
+      openTripId.current = tripId
+      if (tripId === null) {
+        setOpenTripRaw(null)
+        setOpenTripStatus('idle')
+        // Back on the dashboard: fold in whatever the mutations changed.
+        if (summariesStale.current) void loadSummaries({ silent: true })
+        return
+      }
+      const current = openTripRef.current
+      if (current && current.id === tripId) {
+        // Seeded by createTrip/joinTripByCode — render immediately.
+        setOpenTripStatus('ready')
+        return
+      }
+      setOpenTripRaw(null)
+      setOpenTripStatus('loading')
+      void loadOpenTrip(tripId)
+    },
+    [loadOpenTrip, loadSummaries],
+  )
+
+  const reloadOpenTrip = useCallback(() => {
+    const tripId = openTripId.current
+    if (!tripId) return
+    setOpenTripStatus('loading')
+    void loadOpenTrip(tripId)
+  }, [loadOpenTrip])
+
+  /** Background re-fetch of whichever scope is active. */
   const silentRefresh = useCallback(async () => {
     if (document.hidden || refreshing.current) return
     if (Date.now() - lastRefreshAt.current < MIN_REFRESH_GAP_MS) return
     if (renameTimers.current.size > 0) return // a rename PATCH is still pending
     refreshing.current = true
-    const epoch = mutationEpoch.current
     try {
-      const data = await api.listTrips()
-      lastRefreshAt.current = Date.now()
-      if (mutationEpoch.current === epoch) setTripsState(data)
-    } catch {
-      // Offline or flaky network: keep showing what we have.
+      const tripId = openTripId.current
+      if (tripId) {
+        const current = openTripRef.current
+        await loadOpenTrip(
+          tripId,
+          current && current.id === tripId ? current.updatedAt : undefined,
+        )
+      } else {
+        await loadSummaries({ silent: true })
+      }
     } finally {
       refreshing.current = false
     }
-  }, [])
+  }, [loadOpenTrip, loadSummaries])
 
   useEffect(() => {
     const refresh = () => void silentRefresh()
@@ -150,13 +255,16 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     }
   }, [silentRefresh])
 
+  // Initial load: a failure sets loadError so the gate UI can offer a retry.
   useEffect(() => {
     let cancelled = false
     api
-      .listTrips()
-      .then((loaded) => {
+      .listTripSummaries()
+      .then((data) => {
         if (cancelled) return
-        setTrips(loaded)
+        lastRefreshAt.current = Date.now()
+        setSummariesState(data)
+        summariesStale.current = false
         setLoadError(null)
       })
       .catch((err) => {
@@ -165,23 +273,19 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [setTrips])
-
-  const patchTrip = useCallback(
-    (tripId: string, update: (trip: Trip) => Trip) => {
-      setTrips((prev) =>
-        prev ? prev.map((t) => (t.id === tripId ? update(t) : t)) : prev,
-      )
-    },
-    [setTrips],
-  )
+  }, [])
 
   const value = useMemo<TripsContextValue>(
     () => ({
-      trips: trips ?? [],
-      loaded: trips !== null,
+      summaries: summaries ?? [],
+      summariesLoaded: summaries !== null,
       loadError,
-      reloadTrips,
+      reloadTrips: () => loadSummaries(),
+      openTrip,
+      openTripStatus,
+      openTripError,
+      setOpenTripId,
+      reloadOpenTrip,
       createTrip: async (input) => {
         const today = new Date().toISOString().slice(0, 10)
         const trip = await api.createTrip({
@@ -191,10 +295,20 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
           // Trips starting today or earlier are already underway; "settled"
           // stays a manual choice in trip settings.
           status: (input.startDate ?? today) > today ? 'upcoming' : 'active',
-          cover: COVER_GRADIENTS[(trips?.length ?? 0) % COVER_GRADIENTS.length],
+          cover: COVER_GRADIENTS[(summaries?.length ?? 0) % COVER_GRADIENTS.length],
         })
-        setTrips((prev) => [trip, ...(prev ?? [])])
+        mutationEpoch.current++
+        summariesStale.current = true
+        // Seed the open-trip slot so navigating to the new trip is instant.
+        setOpenTripRaw(trip)
         return trip
+      },
+      joinTripByCode: async (code) => {
+        const trip = await api.acceptInvite(code.trim())
+        mutationEpoch.current++
+        summariesStale.current = true
+        setOpenTripRaw(trip)
+        return trip.id
       },
       addMember: async (tripId, member) => {
         const created = await api.addMember(tripId, member)
@@ -207,15 +321,6 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
           ...t,
           people: t.people.filter((p) => p.id !== memberId),
         }))
-      },
-      joinTripByCode: async (code) => {
-        const trip = await api.acceptInvite(code.trim())
-        setTrips((prev) => {
-          if (!prev) return prev
-          if (prev.some((t) => t.id === trip.id)) return prev
-          return [trip, ...prev]
-        })
-        return trip.id
       },
       renameTrip: (tripId, name) => {
         // The name updates locally per keystroke; the PATCH trails behind.
@@ -236,13 +341,15 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       },
       updateTrip: async (tripId, patch) => {
         const updated = await api.updateTrip(tripId, patch)
-        setTrips((prev) =>
-          prev ? prev.map((t) => (t.id === tripId ? updated : t)) : prev,
-        )
+        patchTrip(tripId, () => updated)
       },
       deleteTrip: async (tripId) => {
         await api.deleteTrip(tripId)
-        setTrips((prev) => (prev ? prev.filter((t) => t.id !== tripId) : prev))
+        mutationEpoch.current++
+        setSummariesState((prev) =>
+          prev ? prev.filter((t) => t.id !== tripId) : prev,
+        )
+        setOpenTripRaw((prev) => (prev && prev.id === tripId ? null : prev))
       },
       addExpense: async (tripId, expense) => {
         const created = await api.addExpense(tripId, expenseBody(expense))
@@ -271,6 +378,13 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         const created = await api.addCharge(tripId, chargeBody(charge))
         patchTrip(tripId, (t) => ({ ...t, charges: [...t.charges, created] }))
       },
+      updateCharge: async (tripId, chargeId, patch) => {
+        const updated = await api.updateCharge(tripId, chargeId, patch)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          charges: t.charges.map((c) => (c.id === chargeId ? updated : c)),
+        }))
+      },
       deleteCharge: async (tripId, chargeId) => {
         await api.deleteCharge(tripId, chargeId)
         patchTrip(tripId, (t) => ({
@@ -285,6 +399,13 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
           settlements: [...t.settlements, created],
         }))
       },
+      updateSettlement: async (tripId, settlementId, patch) => {
+        const updated = await api.updateSettlement(tripId, settlementId, patch)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          settlements: t.settlements.map((s) => (s.id === settlementId ? updated : s)),
+        }))
+      },
       deleteSettlement: async (tripId, settlementId) => {
         await api.deleteSettlement(tripId, settlementId)
         patchTrip(tripId, (t) => ({
@@ -293,7 +414,17 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         }))
       },
     }),
-    [trips, loadError, reloadTrips, patchTrip, setTrips],
+    [
+      summaries,
+      loadError,
+      openTrip,
+      openTripStatus,
+      openTripError,
+      setOpenTripId,
+      reloadOpenTrip,
+      loadSummaries,
+      patchTrip,
+    ],
   )
 
   return <TripsContext.Provider value={value}>{children}</TripsContext.Provider>
@@ -318,8 +449,10 @@ export function useTrip(tripId: string) {
     updateExpense,
     deleteExpense,
     addCharge,
+    updateCharge,
     deleteCharge,
     addSettlement,
+    updateSettlement,
     deleteSettlement,
   } = useTrips()
   return useMemo(
@@ -335,8 +468,12 @@ export function useTrip(tripId: string) {
         updateExpense(tripId, expenseId, patch),
       deleteExpense: (expenseId: string) => deleteExpense(tripId, expenseId),
       addCharge: (charge: DirectCharge) => addCharge(tripId, charge),
+      updateCharge: (chargeId: string, patch: ChargePatch) =>
+        updateCharge(tripId, chargeId, patch),
       deleteCharge: (chargeId: string) => deleteCharge(tripId, chargeId),
       addSettlement: (settlement: Settlement) => addSettlement(tripId, settlement),
+      updateSettlement: (settlementId: string, patch: SettlementPatch) =>
+        updateSettlement(tripId, settlementId, patch),
       deleteSettlement: (settlementId: string) =>
         deleteSettlement(tripId, settlementId),
     }),
@@ -352,8 +489,10 @@ export function useTrip(tripId: string) {
       updateExpense,
       deleteExpense,
       addCharge,
+      updateCharge,
       deleteCharge,
       addSettlement,
+      updateSettlement,
       deleteSettlement,
     ],
   )

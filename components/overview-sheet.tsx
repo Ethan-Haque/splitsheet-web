@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight, HandCoins } from 'lucide-react'
+import { ArrowRight, HandCoins, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
@@ -11,6 +11,7 @@ import {
   round2,
   tripTotal,
   type Expense,
+  type Settlement,
   type Transfer,
   type TripData,
 } from '@/lib/expense-data'
@@ -18,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
 import { PersonAvatar } from '@/components/person-avatar'
 import { ExpenseFormRow } from '@/components/add-expense-row'
+import { TripInsights } from '@/components/trip-insights'
 import {
   COL,
   LedgerCard,
@@ -48,6 +50,8 @@ export function OverviewSheet({
   onUpdate,
   onDelete,
   onRecordSettlement,
+  onRecordCustomPayment,
+  onEditSettlement,
   onDeleteSettlement,
 }: {
   data: TripData
@@ -59,6 +63,8 @@ export function OverviewSheet({
   onUpdate: (e: Expense) => void
   onDelete: (id: string) => void
   onRecordSettlement: (t: Transfer) => void
+  onRecordCustomPayment: () => void
+  onEditSettlement: (s: Settlement) => void
   onDeleteSettlement: (id: string) => void
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -73,8 +79,8 @@ export function OverviewSheet({
         title="Overview"
         subtitle="Every shared expense for the trip, split between the tagged travelers."
       >
-        <Stat label="Total spent" value={formatMoney(total, data.currency)} />
-        <Stat label="Per person" value={formatMoney(perPerson, data.currency)} />
+        <Stat label="Total spent" value={formatMoney(total, data.currencyCode)} />
+        <Stat label="Per person" value={formatMoney(perPerson, data.currencyCode)} />
         <Stat label="Entries" value={String(data.expenses.length)} />
       </SheetHeader>
 
@@ -133,7 +139,7 @@ export function OverviewSheet({
               'font-mono text-base font-semibold tabular-nums text-foreground',
             )}
           >
-            {formatMoney(total, data.currency)}
+            {formatMoney(total, data.currencyCode)}
           </span>
           <span className={ACTIONS_GUTTER} />
         </LedgerFooterRow>
@@ -157,7 +163,7 @@ export function OverviewSheet({
               </div>
               <BalanceAmount
                 amount={net}
-                currency={data.currency}
+                currency={data.currencyCode}
                 className="mt-2 block text-lg font-semibold"
               />
               <div className="text-[11px] text-muted-foreground">
@@ -168,8 +174,28 @@ export function OverviewSheet({
         })}
       </div>
 
+      {/* Insights */}
+      {data.expenses.length > 0 && (
+        <>
+          <SheetHeading title="Insights" className="mt-8" />
+          <TripInsights data={data} />
+        </>
+      )}
+
       {/* Settlement plan */}
-      <SheetHeading title="Settle up" className="mt-8" />
+      <div className="mt-8 flex items-start justify-between gap-2">
+        <SheetHeading title="Settle up" />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onRecordCustomPayment}
+          className="gap-1"
+          title="Record a payment between any two people"
+        >
+          <Plus className="size-3.5" aria-hidden />
+          Record a payment
+        </Button>
+      </div>
       <LedgerCard>
         {transfers.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
@@ -200,7 +226,7 @@ export function OverviewSheet({
                   <span className="font-medium text-foreground">{to.name}</span>
                 </div>
                 <span className="ml-auto font-mono font-semibold tabular-nums text-primary">
-                  {formatMoney(t.amount, data.currency)}
+                  {formatMoney(t.amount, data.currencyCode)}
                 </span>
                 <Button
                   variant="outline"
@@ -256,8 +282,12 @@ export function OverviewSheet({
                     </span>
                   )}
                   <span className="ml-auto font-mono tabular-nums text-foreground">
-                    {formatMoney(s.amount, data.currency)}
+                    {formatMoney(s.amount, data.currencyCode)}
                   </span>
+                  <RowEditButton
+                    label={`Edit payment from ${from.name} to ${to.name}`}
+                    onClick={() => onEditSettlement(s)}
+                  />
                   <RowDeleteButton
                     label={`Delete payment from ${from.name} to ${to.name}`}
                     onClick={() => onDeleteSettlement(s.id)}
@@ -303,7 +333,7 @@ function ExpenseRow({
             {e.description}
           </span>
           <span className="font-mono tabular-nums text-foreground">
-            {formatMoney(e.amount, data.currency)}
+            {formatMoney(e.amount, data.currencyCode)}
           </span>
           <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
           <RowDeleteButton
@@ -352,7 +382,7 @@ function ExpenseRow({
           ))}
         </span>
         <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
-          {formatMoney(e.amount, data.currency)}
+          {formatMoney(e.amount, data.currencyCode)}
         </span>
         <span className={cn(ACTIONS_GUTTER, 'flex items-center justify-end gap-1')}>
           <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />

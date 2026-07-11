@@ -1,5 +1,5 @@
 import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
-import type { Trip, TripStatus } from '@/lib/trips-data'
+import type { Trip, TripStatus, TripSummary } from '@/lib/trips-data'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 
@@ -93,6 +93,30 @@ export type TripPatch = Partial<
   >
 >
 export type ExpensePatch = Partial<NewExpense>
+export type ChargePatch = Partial<NewCharge>
+export type SettlementPatch = Partial<NewSettlement>
+
+/** Poll response when the trip hasn't changed since the given timestamp. */
+export type UnchangedTrip = { unchanged: true; updatedAt: string }
+
+/** One entry from the server-side activity log. */
+export type ActivityItem = {
+  id: string
+  tripId: string
+  tripName: string
+  type: string
+  actorName: string
+  actorColor: number | null
+  description?: string
+  /** Charge/settlement payer — may differ from the actor who recorded it. */
+  fromName?: string
+  /** The other person involved (payee, member added/removed). */
+  targetName?: string
+  amount?: number
+  /** Bulk import: how many expenses landed. */
+  count?: number
+  createdAt: string
+}
 
 export const api = {
   me: () => request<AuthUser>('/api/auth/me'),
@@ -103,6 +127,13 @@ export const api = {
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
 
   listTrips: () => request<Trip[]>('/api/trips'),
+  listTripSummaries: () => request<TripSummary[]>('/api/trips?view=summary'),
+  getTrip: (tripId: string, since?: string) =>
+    request<Trip | UnchangedTrip>(
+      `/api/trips/${tripId}${since ? `?since=${encodeURIComponent(since)}` : ''}`,
+    ),
+  listActivity: (limit = 6) =>
+    request<{ items: ActivityItem[] }>(`/api/activity?limit=${limit}`),
   createTrip: (body: NewTrip) => request<Trip>('/api/trips', { method: 'POST', json: body }),
   updateTrip: (tripId: string, body: TripPatch) =>
     request<Trip>(`/api/trips/${tripId}`, { method: 'PATCH', json: body }),
@@ -147,11 +178,21 @@ export const api = {
 
   addCharge: (tripId: string, body: NewCharge) =>
     request<DirectCharge>(`/api/trips/${tripId}/charges`, { method: 'POST', json: body }),
+  updateCharge: (tripId: string, chargeId: string, body: ChargePatch) =>
+    request<DirectCharge>(`/api/trips/${tripId}/charges/${chargeId}`, {
+      method: 'PATCH',
+      json: body,
+    }),
   deleteCharge: (tripId: string, chargeId: string) =>
     request<void>(`/api/trips/${tripId}/charges/${chargeId}`, { method: 'DELETE' }),
 
   addSettlement: (tripId: string, body: NewSettlement) =>
     request<Settlement>(`/api/trips/${tripId}/settlements`, { method: 'POST', json: body }),
+  updateSettlement: (tripId: string, settlementId: string, body: SettlementPatch) =>
+    request<Settlement>(`/api/trips/${tripId}/settlements/${settlementId}`, {
+      method: 'PATCH',
+      json: body,
+    }),
   deleteSettlement: (tripId: string, settlementId: string) =>
     request<void>(`/api/trips/${tripId}/settlements/${settlementId}`, {
       method: 'DELETE',

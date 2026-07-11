@@ -1,12 +1,12 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, LogOut, Plus, Search, Table2, UserPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { useErrorToast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
-import { ApiError, errorMessage } from '@/lib/api'
+import { api, ApiError, errorMessage, type ActivityItem } from '@/lib/api'
 import { parseInviteInput } from '@/lib/invites'
 import { useAuth, useCurrentUser } from '@/lib/auth-store'
 import { formatMoney, type ChartColor } from '@/lib/expense-data'
@@ -15,12 +15,7 @@ import { useTrips } from '@/lib/trips-store'
 import { CHART_BG, friendColor, PersonAvatar } from '@/components/person-avatar'
 import { submitKeys } from '@/components/money-input'
 import { TripCard } from '@/components/trip-card'
-import {
-  memberIdForUser,
-  recentActivity,
-  summarize,
-  type TripStatus,
-} from '@/lib/trips-data'
+import type { TripStatus } from '@/lib/trips-data'
 
 type Filter = 'all' | TripStatus
 
@@ -38,28 +33,29 @@ export function Dashboard({
   onOpenTrip: (tripId: string) => void
   onCreateTrip: () => void
 }) {
-  const { trips, joinTripByCode } = useTrips()
+  const { summaries, joinTripByCode } = useTrips()
   const user = useCurrentUser()
   const { logout } = useAuth()
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [joining, setJoining] = useState(false)
 
-  const activity = useMemo(() => recentActivity(trips, 6), [trips])
+  const activity = useActivityFeed()
 
+  // Note: balances are summed across trips regardless of currency; with
+  // mixed-currency trips this strip is an approximation formatted as USD.
   const totals = useMemo(() => {
     let owed = 0
     let owe = 0
-    for (const trip of trips) {
-      const b = summarize(trip, memberIdForUser(trip, user.id)).balance
-      if (b > 0) owed += b
-      else owe += b
+    for (const trip of summaries) {
+      if (trip.myBalance > 0) owed += trip.myBalance
+      else owe += trip.myBalance
     }
     return { owed, owe: Math.abs(owe), net: owed + owe }
-  }, [trips, user.id])
+  }, [summaries])
 
   const visibleTrips = useMemo(() => {
-    return trips
+    return summaries
       .filter((t) => filter === 'all' || t.status === filter)
       .filter(
         (t) =>
@@ -67,7 +63,12 @@ export function Dashboard({
           t.name.toLowerCase().includes(query.toLowerCase()) ||
           t.location.toLowerCase().includes(query.toLowerCase()),
       )
-  }, [trips, filter, query])
+  }, [summaries, filter, query])
+
+  const currencyByTrip = useMemo(
+    () => new Map(summaries.map((t) => [t.id, t.currencyCode])),
+    [summaries],
+  )
 
   return (
     <div className="min-h-dvh bg-background">
@@ -123,7 +124,7 @@ export function Dashboard({
               Welcome back, {user.displayName}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {trips.length} trips · here&apos;s where your money stands.
+              {summaries.length} trips · here&apos;s where your money stands.
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -215,29 +216,49 @@ export function Dashboard({
                 Recent activity
               </h2>
             <ol className="mt-4 overflow-hidden rounded-lg border border-border bg-card">
-              {activity.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-start gap-3 border-b border-border px-3 py-3 last:border-b-0"
-                >
-                  <PersonAvatar person={item.actor} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm leading-snug text-foreground">
-                      <span className="font-medium">{item.actor.name}</span>{' '}
-                      <span className="text-muted-foreground">{item.action}</span>{' '}
-                      <span className="text-foreground">{item.detail}</span>
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {item.tripName}
-                    </p>
-                  </div>
-                  {item.amount != null && (
-                    <span className="shrink-0 font-mono text-sm tabular-nums text-foreground">
-                      {formatMoney(item.amount)}
-                    </span>
-                  )}
+              {activity.length === 0 && (
+                <li className="px-3 py-3 text-sm text-muted-foreground">
+                  Nothing yet — activity from your trips shows up here.
                 </li>
-              ))}
+              )}
+              {activity.map((item) => {
+                const { action, detail } = activityLine(item)
+                return (
+                  <li
+                    key={item.id}
+                    className="flex items-start gap-3 border-b border-border px-3 py-3 last:border-b-0"
+                  >
+                    <PersonAvatar
+                      person={{
+                        id: item.id,
+                        name: item.actorName,
+                        color: (item.actorColor ?? 1) as ChartColor,
+                      }}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm leading-snug text-foreground">
+                        <span className="font-medium">{item.actorName}</span>{' '}
+                        <span className="text-muted-foreground">{action}</span>
+                        {detail && (
+                          <>
+                            {' '}
+                            <span className="text-foreground">{detail}</span>
+                          </>
+                        )}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {item.tripName}
+                      </p>
+                    </div>
+                    {item.amount != null && (
+                      <span className="shrink-0 font-mono text-sm tabular-nums text-foreground">
+                        {formatMoney(item.amount, currencyByTrip.get(item.tripId))}
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
             </ol>
             </section>
           </aside>
@@ -245,6 +266,70 @@ export function Dashboard({
       </main>
     </div>
   )
+}
+
+/** Server-side activity feed: fetched on mount and re-fetched on focus. */
+function useActivityFeed(limit = 6): ActivityItem[] {
+  const [items, setItems] = useState<ActivityItem[]>([])
+  useEffect(() => {
+    let cancelled = false
+    const load = () =>
+      api
+        .listActivity(limit)
+        .then((res) => {
+          if (!cancelled) setItems(res.items)
+        })
+        .catch(() => {
+          // Keep whatever we have; the feed is not load-bearing.
+        })
+    void load()
+    const onFocus = () => void load()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      cancelled = true
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [limit])
+  return items
+}
+
+/** Human phrasing for a feed entry: "{actor} {action} {detail}". */
+function activityLine(item: ActivityItem): { action: string; detail: string } {
+  const pair =
+    item.fromName && item.targetName ? `${item.fromName} → ${item.targetName}` : ''
+  switch (item.type) {
+    case 'expense.added':
+      return { action: 'added', detail: item.description ?? '' }
+    case 'expense.updated':
+      return { action: 'updated', detail: item.description ?? '' }
+    case 'expense.deleted':
+      return { action: 'deleted', detail: item.description ?? '' }
+    case 'expenses.imported':
+      return {
+        action: 'imported',
+        detail: `${item.count ?? 0} ${item.count === 1 ? 'expense' : 'expenses'}`,
+      }
+    case 'charge.added':
+      return { action: 'added a charge', detail: item.description ?? pair }
+    case 'charge.updated':
+      return { action: 'updated a charge', detail: item.description ?? pair }
+    case 'charge.deleted':
+      return { action: 'deleted a charge', detail: item.description ?? '' }
+    case 'settlement.added':
+      return { action: 'recorded a payment', detail: pair }
+    case 'settlement.updated':
+      return { action: 'updated a payment', detail: pair }
+    case 'settlement.deleted':
+      return { action: 'deleted a payment', detail: '' }
+    case 'member.added':
+      return { action: 'added', detail: item.targetName ?? '' }
+    case 'member.removed':
+      return { action: 'removed', detail: item.targetName ?? '' }
+    case 'member.joined':
+      return { action: 'joined the trip', detail: '' }
+    default:
+      return { action: item.type, detail: item.description ?? '' }
+  }
 }
 
 function JoinTripRow({

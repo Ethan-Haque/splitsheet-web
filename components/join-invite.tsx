@@ -3,17 +3,15 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { api, ApiError, errorMessage, type InvitePreview } from '@/lib/api'
-import { AuthProvider, useAuth } from '@/lib/auth-store'
+import { useAuth } from '@/lib/auth-store'
+import { tripPath } from '@/lib/routes'
 import { AuthScreen } from '@/components/auth-screen'
 import { Button, buttonVariants } from '@/components/ui/button'
 
-/** Landing page for a shared invite link (/join/[code]). */
+/** Landing page for a shared invite link (/join/[code]).
+    Auth comes from the root-layout Providers. */
 export function JoinInvite({ code }: { code: string }) {
-  return (
-    <AuthProvider>
-      <JoinGate code={code} />
-    </AuthProvider>
-  )
+  return <JoinGate code={code} />
 }
 
 type PreviewState =
@@ -58,9 +56,9 @@ function JoinGate({ code }: { code: string }) {
     api
       .acceptInvite(code)
       .then((trip) => {
-        // Full navigation so the app shell loads trips fresh (including this
-        // one); replace() keeps the join page out of history.
-        window.location.replace(`/?trip=${trip.id}`)
+        // Full navigation so the app loads trips fresh (including this one);
+        // replace() keeps the join page out of history.
+        window.location.replace(tripPath(trip.id))
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) {

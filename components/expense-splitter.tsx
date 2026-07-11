@@ -7,37 +7,59 @@ import {
   uid,
   type Transfer,
 } from '@/lib/expense-data'
-import { parseStatement, type StatementParseResult } from '@/lib/csv-import'
+import {
+  detectMapping,
+  parseCsv,
+  parseWithMapping,
+  suggestMapping,
+  type ColumnMapping,
+  type StatementParseResult,
+} from '@/lib/csv-import'
 import { useCurrentUser } from '@/lib/auth-store'
 import { useTrip } from '@/lib/trips-store'
-import type { Trip } from '@/lib/trips-data'
+import { defaultCustomPayment, type Trip } from '@/lib/trips-data'
+import {
+  SettleUpDialog,
+  type SettleDialogState,
+  type SettlementValues,
+} from '@/components/settle-up-dialog'
 import { SpreadsheetToolbar } from '@/components/spreadsheet-toolbar'
 import { SheetTabs } from '@/components/sheet-tabs'
 import { OverviewSheet } from '@/components/overview-sheet'
 import { PeopleSheet } from '@/components/people-sheet'
 import { PersonSheet } from '@/components/person-sheet'
+import { ImportMappingSheet } from '@/components/import-mapping-sheet'
 import { ImportReviewSheet } from '@/components/import-review-sheet'
 import { TripSettingsSheet } from '@/components/trip-settings-sheet'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { useErrorToast } from '@/components/ui/toast'
 
+/** The CSV import flow: an optional column-mapping step, then review. */
+type ImportState =
+  | { stage: 'mapping'; header: string[]; records: string[][] }
+  | { stage: 'review'; result: StatementParseResult }
+
 export function ExpenseSplitter({
   trip,
+  activePersonId,
+  onSelectSheet,
   onBack,
 }: {
   trip: Trip
+  /** The open person sheet (null = Overview); owned by the route's URL. */
+  activePersonId: string | null
+  onSelectSheet: (personId: string | null) => void
   onBack?: () => void
 }) {
   const user = useCurrentUser()
   const actions = useTrip(trip.id)
   const confirm = useConfirm()
   const toastError = useErrorToast()
-  const [activePersonId, setActivePersonId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [managingPeople, setManagingPeople] = useState(false)
   const [managingTrip, setManagingTrip] = useState(false)
-  const [importReview, setImportReview] =
-    useState<StatementParseResult | null>(null)
+  const [importState, setImportState] = useState<ImportState | null>(null)
+  const [settleDialog, setSettleDialog] = useState<SettleDialogState | null>(null)
 
   const balances = useMemo(() => computeBalances(trip), [trip])
   const transfers = useMemo(
@@ -46,42 +68,56 @@ export function ExpenseSplitter({
   )
 
   function selectSheet(personId: string | null) {
-    setActivePersonId(personId)
+    onSelectSheet(personId)
     if (personId !== null) {
       setAdding(false)
-      setImportReview(null)
+      setImportState(null)
       setManagingPeople(false)
       setManagingTrip(false)
     }
   }
 
   function startAdd() {
-    setActivePersonId(null)
-    setImportReview(null)
+    onSelectSheet(null)
+    setImportState(null)
     setManagingPeople(false)
     setManagingTrip(false)
     setAdding(true)
   }
 
   function startManagePeople() {
-    setActivePersonId(null)
-    setImportReview(null)
+    onSelectSheet(null)
+    setImportState(null)
     setAdding(false)
     setManagingTrip(false)
     setManagingPeople(true)
   }
 
   function startTripSettings() {
-    setActivePersonId(null)
-    setImportReview(null)
+    onSelectSheet(null)
+    setImportState(null)
     setAdding(false)
     setManagingPeople(false)
     setManagingTrip(true)
   }
 
   async function handleImportFile(file: File) {
-    setImportReview(parseStatement(await file.text()))
-    setActivePersonId(null)
+    const records = parseCsv(await file.text())
+    if (records.length === 0) {
+      setImportState({
+        stage: 'review',
+        result: { ok: false, error: 'The file is empty.' },
+      })
+    } else {
+      const [header, ...rows] = records as [string[], ...string[][]]
+      const detected = detectMapping(header)
+      setImportState(
+        detected
+          ? { stage: 'review', result: parseWithMapping(rows, detected) }
+          : { stage: 'mapping', header, records: rows },
+      )
+    }
+    onSelectSheet(null)
     setAdding(false)
     setManagingPeople(false)
     setManagingTrip(false)
@@ -106,18 +142,22 @@ export function ExpenseSplitter({
     if (ok) run(actions.deleteExpense(id))
   }
 
-  /** Records a suggested settle-up transfer as an actual payment. */
+  /** Opens the payment dialog prefilled from a suggested transfer. */
   function recordSettlement(t: Transfer) {
-    run(
-      actions.addSettlement({
-        id: uid('s'),
-        from: t.from,
-        to: t.to,
-        date: new Date().toISOString().slice(0, 10),
-        note: '',
-        amount: t.amount,
-      }),
-    )
+    setSettleDialog({ mode: 'plan', transfer: t })
+  }
+
+  function recordCustomPayment() {
+    setSettleDialog({ mode: 'custom', ...defaultCustomPayment(trip, user.id, transfers) })
+  }
+
+  async function submitSettlement(values: SettlementValues) {
+    if (settleDialog?.mode === 'edit') {
+      await actions.updateSettlement(settleDialog.settlement.id, values)
+    } else {
+      await actions.addSettlement({ id: uid('s'), ...values })
+    }
+    setSettleDialog(null)
   }
 
   return (
@@ -140,7 +180,10 @@ export function ExpenseSplitter({
               trip.people.find((p) => p.userId === user.id)?.role === 'owner'
             }
             onSave={actions.update}
-            onDelete={actions.deleteTrip}
+            onDelete={async () => {
+              await actions.deleteTrip()
+              onBack?.() // the route no longer has a trip to show
+            }}
             onClose={() => setManagingTrip(false)}
           />
         ) : managingPeople ? (
@@ -151,19 +194,33 @@ export function ExpenseSplitter({
             onRemoveMember={actions.removeMember}
             onClose={() => setManagingPeople(false)}
           />
-        ) : importReview ? (
+        ) : importState?.stage === 'mapping' ? (
+          <ImportMappingSheet
+            data={trip}
+            header={importState.header}
+            records={importState.records}
+            initial={suggestMapping(importState.header, importState.records)}
+            onContinue={(mapping: ColumnMapping) =>
+              setImportState({
+                stage: 'review',
+                result: parseWithMapping(importState.records, mapping),
+              })
+            }
+            onCancel={() => setImportState(null)}
+          />
+        ) : importState?.stage === 'review' ? (
           <ImportReviewSheet
             data={trip}
-            result={importReview}
+            result={importState.result}
             onConfirm={async (expenses) => {
               try {
                 await actions.addExpenses(expenses)
-                setImportReview(null)
+                setImportState(null)
               } catch (err) {
                 toastError(err)
               }
             }}
-            onCancel={() => setImportReview(null)}
+            onCancel={() => setImportState(null)}
           />
         ) : activePerson ? (
           <PersonSheet
@@ -181,6 +238,8 @@ export function ExpenseSplitter({
             balances={balances}
             transfers={transfers}
             onRecordSettlement={recordSettlement}
+            onRecordCustomPayment={recordCustomPayment}
+            onEditSettlement={(s) => setSettleDialog({ mode: 'edit', settlement: s })}
             onDeleteSettlement={(id) => run(actions.deleteSettlement(id))}
             adding={adding}
             onAdd={async (e) => {
@@ -207,6 +266,15 @@ export function ExpenseSplitter({
         activePersonId={activePersonId}
         onSelect={selectSheet}
       />
+
+      {settleDialog && (
+        <SettleUpDialog
+          data={trip}
+          state={settleDialog}
+          onClose={() => setSettleDialog(null)}
+          onSubmit={submitSettlement}
+        />
+      )}
     </div>
   )
 }

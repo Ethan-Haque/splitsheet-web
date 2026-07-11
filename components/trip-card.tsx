@@ -2,15 +2,8 @@
 
 import { ArrowRight, MapPin, Receipt, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useCurrentUser } from '@/lib/auth-store'
 import { formatMoney } from '@/lib/expense-data'
-import {
-  formatRange,
-  memberIdForUser,
-  summarize,
-  type Trip,
-  type TripStatus,
-} from '@/lib/trips-data'
+import { formatRange, type TripStatus, type TripSummary } from '@/lib/trips-data'
 import { PersonAvatar } from '@/components/person-avatar'
 
 const STATUS_LABEL: Record<TripStatus, string> = {
@@ -33,12 +26,11 @@ export function TripCard({
   trip,
   onOpen,
 }: {
-  trip: Trip
+  trip: TripSummary
   onOpen: (id: string) => void
 }) {
-  const user = useCurrentUser()
-  const s = summarize(trip, memberIdForUser(trip, user.id))
-  const owed = s.balance >= 0
+  const balance = trip.myBalance
+  const owed = balance >= 0
 
   return (
     <button
@@ -101,18 +93,18 @@ export function TripCard({
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <Receipt className="size-3.5" aria-hidden />
-              {formatMoney(s.total)}
+              {formatMoney(trip.total, trip.currencyCode)}
             </span>
             <span className="inline-flex items-center gap-1">
               <Users className="size-3.5" aria-hidden />
-              {s.members}
+              {trip.people.length}
             </span>
           </div>
         </div>
 
         <div className="mt-3 flex items-baseline justify-between">
           <span className="text-xs text-muted-foreground">
-            {s.balance === 0
+            {balance === 0
               ? 'All settled'
               : owed
                 ? 'You are owed'
@@ -121,16 +113,16 @@ export function TripCard({
           <span
             className={cn(
               'font-mono text-sm font-semibold tabular-nums',
-              s.balance === 0
+              balance === 0
                 ? 'text-muted-foreground'
                 : owed
                   ? 'text-primary'
                   : 'text-destructive',
             )}
           >
-            {s.balance === 0
+            {balance === 0
               ? '—'
-              : `${owed ? '+' : '-'}${formatMoney(Math.abs(s.balance))}`}
+              : `${owed ? '+' : '-'}${formatMoney(Math.abs(balance), trip.currencyCode)}`}
           </span>
         </div>
       </div>

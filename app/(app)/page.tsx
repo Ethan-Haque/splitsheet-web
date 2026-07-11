@@ -1,0 +1,24 @@
+'use client'
+
+import { useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { Dashboard } from '@/components/dashboard'
+import { tripPath } from '@/lib/routes'
+
+export default function DashboardPage() {
+  const router = useRouter()
+
+  // Legacy handoff: old invite tabs land on /?trip=<id>. Read from
+  // window.location (not useSearchParams) to skip the Suspense requirement.
+  useEffect(() => {
+    const tripId = new URLSearchParams(window.location.search).get('trip')
+    if (tripId) router.replace(tripPath(tripId))
+  }, [router])
+
+  return (
+    <Dashboard
+      onOpenTrip={(tripId) => router.push(tripPath(tripId))}
+      onCreateTrip={() => router.push('/trips/new')}
+    />
+  )
+}

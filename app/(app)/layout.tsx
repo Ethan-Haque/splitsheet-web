@@ -1,0 +1,53 @@
+'use client'
+
+import { AuthScreen } from '@/components/auth-screen'
+import { CenteredNote } from '@/components/centered-note'
+import { LegacyImportPrompt } from '@/components/legacy-import-prompt'
+import { Button } from '@/components/ui/button'
+import { useAuth } from '@/lib/auth-store'
+import { FriendsProvider } from '@/lib/friends-store'
+import { TripsProvider, useTrips } from '@/lib/trips-store'
+
+/**
+ * Auth gate for the signed-in app. Renders in place of the children, so a
+ * deep link like /trips/abc survives the gate: after sign-in the layout
+ * re-renders the same URL with the app providers mounted.
+ */
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { status } = useAuth()
+
+  if (status === 'loading') return <CenteredNote>Loading…</CenteredNote>
+  if (status === 'signedOut') return <AuthScreen />
+
+  return (
+    <TripsProvider>
+      <FriendsProvider>
+        <TripsGate>{children}</TripsGate>
+        <LegacyImportPrompt />
+      </FriendsProvider>
+    </TripsProvider>
+  )
+}
+
+/** Holds routes back until the first summaries fetch resolves (or fails). */
+function TripsGate({ children }: { children: React.ReactNode }) {
+  const { summariesLoaded, loadError, reloadTrips } = useTrips()
+
+  if (loadError) {
+    return (
+      <CenteredNote>
+        <span>{loadError}</span>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => reloadTrips().catch(() => {})}
+        >
+          Retry
+        </Button>
+      </CenteredNote>
+    )
+  }
+  if (!summariesLoaded) return <CenteredNote>Loading your trips…</CenteredNote>
+
+  return <>{children}</>
+}

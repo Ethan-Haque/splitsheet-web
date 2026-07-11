@@ -20,7 +20,7 @@ import type { Trip } from '@/lib/trips-data'
  */
 export function LegacyImportPrompt() {
   const user = useCurrentUser()
-  const { loaded, reloadTrips } = useTrips()
+  const { summariesLoaded: loaded, reloadTrips } = useTrips()
   // Safe to read localStorage in the initializer: the auth gate renders this
   // only after the session check resolves, which is always post-hydration.
   const [legacy, setLegacy] = useState<Trip[] | null>(() => loadLegacyTrips())

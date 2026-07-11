@@ -1,8 +1,8 @@
 import {
   computeBalances,
   round2,
-  tripTotal,
   type Person,
+  type Transfer,
   type TripData,
 } from '@/lib/expense-data'
 
@@ -17,8 +17,32 @@ export type Trip = TripData & {
   /** Tailwind gradient classes for the dashboard card cover. */
   cover: string
   status: TripStatus
-  /** ISO 4217 code; `currency` (from TripData) is its display symbol. */
+  /** Server timestamp, echoed back as ?since= when polling for changes. */
+  updatedAt: string
+}
+
+/** Slim dashboard row from GET /api/trips?view=summary: trip metadata plus
+    the caller's server-computed stats — no expense payload. */
+export type TripSummary = {
+  id: string
+  name: string
+  location: string
+  startDate: string
+  endDate: string
+  cover: string
+  status: TripStatus
+  currency: string
   currencyCode: string
+  updatedAt: string
+  people: Person[]
+  /** Sum of all expenses. */
+  total: number
+  /** Number of expenses. */
+  entries: number
+  /** The caller's member row id. */
+  myMemberId: string | null
+  /** The caller's net balance (positive = they are owed). */
+  myBalance: number
 }
 
 /** Currencies a trip can use. Kept in sync with the backend's CURRENCY_SYMBOLS. */
@@ -47,12 +71,11 @@ export const COVER_GRADIENTS = [
   'bg-linear-to-br from-amber-300 via-orange-400 to-rose-400',
 ] as const
 
-export function tripById(trips: Trip[], id: string): Trip | undefined {
-  return trips.find((t) => t.id === id)
-}
-
 /** The trip member linked to the given account, or null (not yet claimed). */
-export function memberIdForUser(data: TripData, userId: string): string | null {
+export function memberIdForUser(
+  data: Pick<TripData, 'people'>,
+  userId: string,
+): string | null {
   return data.people.find((p) => p.userId === userId)?.id ?? null
 }
 
@@ -62,21 +85,20 @@ export function userBalance(trip: TripData, memberId: string | null): number {
   return round2(computeBalances(trip)[memberId] ?? 0)
 }
 
-export type TripSummary = {
-  total: number
-  balance: number
-  members: number
-  entries: number
-}
-
-/** Summary stats for a trip card, from the viewing member's perspective. */
-export function summarize(trip: Trip, memberId: string | null): TripSummary {
-  return {
-    total: tripTotal(trip),
-    balance: userBalance(trip, memberId),
-    members: trip.people.length,
-    entries: trip.expenses.length,
-  }
+/**
+ * Sensible defaults for the custom-payment form: the payer is the signed-in
+ * user's member (else the first person), the payee their suggested creditor
+ * from the settle-up plan (else the first other person).
+ */
+export function defaultCustomPayment(
+  data: TripData,
+  userId: string,
+  transfers: Transfer[],
+): { from: string; to: string } {
+  const from = memberIdForUser(data, userId) ?? data.people[0]?.id ?? ''
+  const suggested = transfers.find((t) => t.from === from)
+  const to = suggested?.to ?? data.people.find((p) => p.id !== from)?.id ?? ''
+  return { from, to }
 }
 
 /** Format a trip's date range like "Jun 12 – 16, 2026". */
@@ -92,54 +114,3 @@ export function formatRange(startISO: string, endISO: string): string {
   return `${month(s)} ${s.getDate()} – ${month(e)} ${e.getDate()}, ${year}`
 }
 
-export type ActivityItem = {
-  id: string
-  tripId: string
-  tripName: string
-  actor: Person
-  action: string
-  detail: string
-  amount?: number
-  when: string
-}
-
-/** A recent-activity feed derived from the most recent expenses across trips. */
-export function recentActivity(trips: Trip[], limit = 6): ActivityItem[] {
-  const items: ActivityItem[] = []
-  for (const trip of trips) {
-    for (const e of trip.expenses) {
-      const actor = trip.people.find((p) => p.id === e.paidBy)
-      if (!actor) continue
-      items.push({
-        id: `${trip.id}-${e.id}`,
-        tripId: trip.id,
-        tripName: trip.name,
-        actor,
-        action: 'added',
-        detail: e.description,
-        amount: e.amount,
-        when: e.date,
-      })
-    }
-    for (const c of trip.charges) {
-      const actor = trip.people.find((p) => p.id === c.from)
-      const to = trip.people.find((p) => p.id === c.to)
-      if (!actor || !to) continue
-      items.push({
-        id: `${trip.id}-${c.id}`,
-        tripId: trip.id,
-        tripName: trip.name,
-        actor,
-        action: `charged ${to.name}`,
-        detail: c.description,
-        amount: c.amount,
-        when: trip.startDate,
-      })
-    }
-  }
-  return items
-    // Newest first, with a stable id tiebreaker so ties resolve identically
-    // on server and client (a non-total comparator causes hydration mismatch).
-    .sort((a, b) => (a.when !== b.when ? (a.when < b.when ? 1 : -1) : a.id < b.id ? -1 : 1))
-    .slice(0, limit)
-}
