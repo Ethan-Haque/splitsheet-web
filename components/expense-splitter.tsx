@@ -10,6 +10,7 @@ import {
 } from '@/lib/expense-data'
 import { parseStatement, type StatementParseResult } from '@/lib/csv-import'
 import { useCurrentUser } from '@/lib/auth-store'
+import { useTripPresence } from '@/lib/realtime-store'
 import { useTrip } from '@/lib/trips-store'
 import type { Trip } from '@/lib/trips-data'
 import { SpreadsheetToolbar } from '@/components/spreadsheet-toolbar'
@@ -29,6 +30,7 @@ export function ExpenseSplitter({
 }) {
   const user = useCurrentUser()
   const actions = useTrip(trip.id)
+  useTripPresence(trip.id) // announce this tab as viewing while mounted
   const [activePersonId, setActivePersonId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [managingPeople, setManagingPeople] = useState(false)
@@ -110,6 +112,7 @@ export function ExpenseSplitter({
   return (
     <div className="flex h-dvh flex-col bg-background">
       <SpreadsheetToolbar
+        tripId={trip.id}
         data={trip}
         onRename={actions.rename}
         onAddExpense={startAdd}
@@ -164,6 +167,7 @@ export function ExpenseSplitter({
           />
         ) : (
           <OverviewSheet
+            tripId={trip.id}
             data={trip}
             balances={balances}
             transfers={transfers}

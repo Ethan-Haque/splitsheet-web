@@ -9,6 +9,7 @@ import { ExpenseSplitter } from '@/components/expense-splitter'
 import { LegacyImportPrompt } from '@/components/legacy-import-prompt'
 import { AuthProvider, useAuth } from '@/lib/auth-store'
 import { FriendsProvider } from '@/lib/friends-store'
+import { RealtimeProvider } from '@/lib/realtime-store'
 import { TripsProvider, useTrips } from '@/lib/trips-store'
 import { tripById } from '@/lib/trips-data'
 
@@ -28,10 +29,12 @@ function AuthGate() {
 
   return (
     <TripsProvider>
-      <FriendsProvider>
-        <Shell />
-        <LegacyImportPrompt />
-      </FriendsProvider>
+      <RealtimeProvider>
+        <FriendsProvider>
+          <Shell />
+          <LegacyImportPrompt />
+        </FriendsProvider>
+      </RealtimeProvider>
     </TripsProvider>
   )
 }

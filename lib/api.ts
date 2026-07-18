@@ -1,7 +1,14 @@
 import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
 import type { Trip, TripStatus } from '@/lib/trips-data'
+import type { EditingState } from '@/lib/realtime-events'
+import { getClientId } from '@/lib/client-id'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+
+/** The SSE stream carrying realtime events for all the user's trips. */
+export function eventsUrl(): string {
+  return `${API_URL}/api/events?clientId=${encodeURIComponent(getClientId())}`
+}
 
 /** A non-2xx response, carrying the backend's `{ error, fields }` payload. */
 export class ApiError extends Error {
@@ -28,15 +35,21 @@ export type Friend = { id: string; email: string; displayName: string }
 
 async function request<T>(
   path: string,
-  init: { method?: string; json?: unknown } = {},
+  init: { method?: string; json?: unknown; keepalive?: boolean } = {},
 ): Promise<T> {
   let res: Response
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: init.method ?? 'GET',
       credentials: 'include',
-      headers: init.json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers: {
+        // Tags the mutation so the realtime stream can mark this client as
+        // the origin; it then drops the echo of its own change.
+        'X-Client-Id': getClientId(),
+        ...(init.json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
       body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+      keepalive: init.keepalive,
     })
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Is the API running?')
@@ -93,6 +106,12 @@ export type TripPatch = Partial<
   >
 >
 export type ExpensePatch = Partial<NewExpense>
+/** Ephemeral "I'm looking at / typing in this trip" report. */
+export type PresenceReport = {
+  clientId: string
+  viewing: boolean
+  editing: EditingState
+}
 
 export const api = {
   me: () => request<AuthUser>('/api/auth/me'),
@@ -149,6 +168,13 @@ export const api = {
     request<DirectCharge>(`/api/trips/${tripId}/charges`, { method: 'POST', json: body }),
   deleteCharge: (tripId: string, chargeId: string) =>
     request<void>(`/api/trips/${tripId}/charges/${chargeId}`, { method: 'DELETE' }),
+
+  reportPresence: (tripId: string, body: PresenceReport, opts: { keepalive?: boolean } = {}) =>
+    request<void>(`/api/trips/${tripId}/presence`, {
+      method: 'POST',
+      json: body,
+      keepalive: opts.keepalive,
+    }),
 
   addSettlement: (tripId: string, body: NewSettlement) =>
     request<Settlement>(`/api/trips/${tripId}/settlements`, { method: 'POST', json: body }),

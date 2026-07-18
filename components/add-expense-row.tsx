@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -111,12 +111,21 @@ export function ExpenseFormRow({
   initial,
   onSave,
   onCancel,
+  onDraftChange,
 }: {
   data: TripData
   initial?: Expense
   onSave: (e: Expense) => void
   onCancel: () => void
+  /** Live-collaboration hook: every touched field so far, plus the one just typed in. */
+  onDraftChange?: (drafts: Record<string, string>, field: string) => void
 }) {
+  const draftsRef = useRef<Record<string, string>>({})
+  function reportDraft(field: string, value: string) {
+    if (!onDraftChange) return
+    draftsRef.current = { ...draftsRef.current, [field]: value }
+    onDraftChange(draftsRef.current, field)
+  }
   const today = new Date().toISOString().slice(0, 10)
   const [date, setDate] = useState(initial?.date ?? today)
   const [description, setDescription] = useState(initial?.description ?? '')
@@ -194,20 +203,29 @@ export function ExpenseFormRow({
           <input
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setDate(e.target.value)
+              reportDraft('date', e.target.value)
+            }}
             className="min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
           />
           <input
             autoFocus
             placeholder="What was it for?"
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => {
+              setDescription(e.target.value)
+              reportDraft('description', e.target.value)
+            }}
             onKeyDown={submitKeys(submit, onCancel)}
             className="order-first col-span-2 min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring sm:order-none sm:min-w-40 sm:flex-1"
           />
           <select
             value={category}
-            onChange={(e) => setCategory(e.target.value as Category)}
+            onChange={(e) => {
+              setCategory(e.target.value as Category)
+              reportDraft('category', e.target.value)
+            }}
             className="rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
           >
             {CATEGORIES.map((c) => (
@@ -220,7 +238,13 @@ export function ExpenseFormRow({
             <span className="text-muted-foreground">Paid</span>
             <select
               value={paidBy}
-              onChange={(e) => setPaidBy(e.target.value)}
+              onChange={(e) => {
+                setPaidBy(e.target.value)
+                reportDraft(
+                  'paidBy',
+                  data.people.find((p) => p.id === e.target.value)?.name ?? '',
+                )
+              }}
               className="bg-transparent text-foreground outline-none max-sm:flex-1"
               aria-label="Paid by"
             >
@@ -234,7 +258,10 @@ export function ExpenseFormRow({
           <MoneyInput
             currency={data.currency}
             value={amount}
-            onChange={setAmount}
+            onChange={(v) => {
+              setAmount(v)
+              reportDraft('amount', v)
+            }}
             onSubmit={submit}
             onCancel={onCancel}
             className="max-sm:flex-1"

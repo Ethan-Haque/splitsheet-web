@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { ArrowRight, HandCoins } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowRight, HandCoins, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
@@ -11,12 +11,16 @@ import {
   round2,
   tripTotal,
   type Expense,
+  type Person,
   type Transfer,
   type TripData,
 } from '@/lib/expense-data'
+import { useEditingByExpense, useRealtime } from '@/lib/realtime-store'
+import type { Viewer } from '@/lib/realtime-events'
 import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
-import { PersonAvatar } from '@/components/person-avatar'
+import { CHART_BG, CHART_RING, PersonAvatar } from '@/components/person-avatar'
+import { viewerPerson } from '@/components/presence-avatars'
 import { ExpenseFormRow } from '@/components/add-expense-row'
 import {
   COL,
@@ -39,6 +43,7 @@ const DIRECTION_CAPTION = {
 const ACTIONS_GUTTER = 'w-13 shrink-0'
 
 export function OverviewSheet({
+  tripId,
   data,
   balances,
   transfers,
@@ -50,6 +55,7 @@ export function OverviewSheet({
   onRecordSettlement,
   onDeleteSettlement,
 }: {
+  tripId: string
   data: TripData
   balances: Record<string, number>
   transfers: Transfer[]
@@ -62,10 +68,21 @@ export function OverviewSheet({
   onDeleteSettlement: (id: string) => void
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
+  const { reportEditing } = useRealtime()
+  const editingByExpense = useEditingByExpense(tripId)
   const total = tripTotal(data)
   const perPerson = data.people.length
     ? round2(total / data.people.length)
     : 0
+
+  // Announce which row this user has open; cleared on close or unmount.
+  // Keystrokes then stream through onDraftChange below.
+  const openRow = adding ? 'new' : editingId
+  useEffect(() => {
+    if (!openRow) return
+    reportEditing(tripId, { expenseId: openRow, field: 'description', drafts: {} })
+    return () => reportEditing(tripId, null)
+  }, [openRow, tripId, reportEditing])
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
@@ -91,8 +108,20 @@ export function OverviewSheet({
         </LedgerHeaderRow>
 
         {adding && (
-          <ExpenseFormRow data={data} onSave={onAdd} onCancel={onCancelAdd} />
+          <ExpenseFormRow
+            data={data}
+            onSave={onAdd}
+            onCancel={onCancelAdd}
+            onDraftChange={(drafts, field) =>
+              reportEditing(tripId, { expenseId: 'new', field, drafts })
+            }
+          />
         )}
+
+        {/* Someone else is composing a new expense: their draft, live. */}
+        {(editingByExpense.get('new') ?? []).map((viewer) => (
+          <RemoteDraftRow key={viewer.clientId} data={data} viewer={viewer} />
+        ))}
 
         {data.expenses.length === 0 && !adding && (
           <p className="px-4 py-10 text-center text-sm text-muted-foreground">
@@ -111,12 +140,16 @@ export function OverviewSheet({
                 setEditingId(null)
               }}
               onCancel={() => setEditingId(null)}
+              onDraftChange={(drafts, field) =>
+                reportEditing(tripId, { expenseId: e.id, field, drafts })
+              }
             />
           ) : (
             <ExpenseRow
               key={e.id}
               data={data}
               expense={e}
+              editor={editingByExpense.get(e.id)?.[0]}
               onEdit={() => setEditingId(e.id)}
               onDelete={onDelete}
             />
@@ -277,33 +310,109 @@ export function OverviewSheet({
   )
 }
 
+/** Formats a live amount draft, falling back to the raw text mid-keystroke. */
+function draftMoney(draft: string, currency: string): string {
+  const n = Number.parseFloat(draft)
+  return Number.isNaN(n) ? draft || '…' : formatMoney(n, currency)
+}
+
+/** "✎ Alice" pill in the editor's member color. */
+function EditingChip({ person }: { person: Person }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium text-white',
+        CHART_BG[person.color],
+      )}
+    >
+      <Pencil className="size-2.5" aria-hidden />
+      {person.name}
+    </span>
+  )
+}
+
+/**
+ * Another member's not-yet-saved expense, rendered live from their presence
+ * drafts. Read-only; it becomes a real row when they hit Add.
+ */
+function RemoteDraftRow({ data, viewer }: { data: TripData; viewer: Viewer }) {
+  const person = viewerPerson(data, viewer)
+  const drafts = viewer.editing?.drafts ?? {}
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-3 border-b border-border px-3 py-2.5 text-sm ring-1 ring-inset last:border-b-0 sm:px-4',
+        CHART_RING[person.color],
+      )}
+    >
+      <span className={cn(COL.date, 'hidden font-mono text-xs text-muted-foreground sm:block')}>
+        {drafts.date ? formatDate(drafts.date) : ''}
+      </span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className={cn('truncate', drafts.description ? 'text-foreground' : 'italic text-muted-foreground')}>
+          {drafts.description || 'New expense…'}
+        </span>
+        <EditingChip person={person} />
+      </span>
+      {drafts.paidBy && (
+        <span className="hidden truncate text-xs text-muted-foreground md:inline">
+          Paid {drafts.paidBy}
+        </span>
+      )}
+      <span className={cn(COL.money, 'font-mono tabular-nums text-muted-foreground')}>
+        {drafts.amount !== undefined ? draftMoney(drafts.amount, data.currency) : ''}
+      </span>
+      <span className={ACTIONS_GUTTER} />
+    </div>
+  )
+}
+
 function ExpenseRow({
   data,
   expense: e,
+  editor,
   onEdit,
   onDelete,
 }: {
   data: TripData
   expense: Expense
+  /** Someone else editing this row right now; their drafts render live. */
+  editor?: Viewer
   onEdit: () => void
   onDelete: (id: string) => void
 }) {
   const payer = personById(data, e.paidBy)
+  const editorPerson = editor ? viewerPerson(data, editor) : null
+  const drafts = editor?.editing?.drafts ?? {}
+  const description = drafts.description?.trim() ? drafts.description : e.description
+  const date = drafts.date || e.date
+  const category = drafts.category ?? e.category
+  const payerName = drafts.paidBy ?? payer?.name
+  const amountText =
+    drafts.amount !== undefined
+      ? draftMoney(drafts.amount, data.currency)
+      : formatMoney(e.amount, data.currency)
   const participantNames = e.participants
     .map((id) => personById(data, id)?.name)
     .filter(Boolean)
     .join(', ')
 
   return (
-    <div className="group border-b border-border text-sm transition-colors last:border-b-0 hover:bg-muted/40">
+    <div
+      className={cn(
+        'group border-b border-border text-sm transition-colors last:border-b-0 hover:bg-muted/40',
+        editorPerson && cn('ring-1 ring-inset', CHART_RING[editorPerson.color]),
+      )}
+    >
       {/* Stacked two-line row on phones */}
       <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
         <div className="flex items-center gap-3">
           <span className="flex-1 truncate font-medium text-foreground">
-            {e.description}
+            {description}
           </span>
+          {editorPerson && <EditingChip person={editorPerson} />}
           <span className="font-mono tabular-nums text-foreground">
-            {formatMoney(e.amount, data.currency)}
+            {amountText}
           </span>
           <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
           <RowDeleteButton
@@ -312,31 +421,34 @@ function ExpenseRow({
           />
         </div>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="font-mono">{formatDate(e.date)}</span>
+          <span className="font-mono">{formatDate(date)}</span>
           <span aria-hidden>·</span>
-          <span className="truncate">{payer?.name}</span>
+          <span className="truncate">{payerName}</span>
           <span aria-hidden>·</span>
-          <span>{e.category}</span>
+          <span>{category}</span>
         </div>
       </div>
 
       {/* Single-line column row on sm+ */}
       <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
         <span className={cn(COL.date, 'font-mono text-xs text-muted-foreground')}>
-          {formatDate(e.date)}
+          {formatDate(date)}
         </span>
-        <span className="flex-1 truncate font-medium text-foreground">
-          {e.description}
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate font-medium text-foreground">
+            {description}
+          </span>
+          {editorPerson && <EditingChip person={editorPerson} />}
         </span>
         <span className="hidden w-24 shrink-0 md:block">
           <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">
-            {e.category}
+            {category}
           </span>
         </span>
         <span className={cn(COL.payer, 'flex items-center gap-1.5')}>
-          {payer && <PersonAvatar person={payer} size="sm" />}
+          {payer && !drafts.paidBy && <PersonAvatar person={payer} size="sm" />}
           <span className="hidden truncate text-xs text-muted-foreground lg:inline">
-            {payer?.name}
+            {payerName}
           </span>
         </span>
         <span className="hidden w-28 shrink-0 lg:flex lg:-space-x-1">
@@ -352,7 +464,7 @@ function ExpenseRow({
           ))}
         </span>
         <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
-          {formatMoney(e.amount, data.currency)}
+          {amountText}
         </span>
         <span className={cn(ACTIONS_GUTTER, 'flex items-center justify-end gap-1')}>
           <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />

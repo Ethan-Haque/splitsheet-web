@@ -3,9 +3,11 @@
 import { useRef } from 'react'
 import { ArrowLeft, Plus, Settings2, Table2, Upload, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PresenceAvatars } from '@/components/presence-avatars'
 import { formatMoney, tripTotal, type TripData } from '@/lib/expense-data'
 
 export function SpreadsheetToolbar({
+  tripId,
   data,
   onRename,
   onAddExpense,
@@ -14,6 +16,7 @@ export function SpreadsheetToolbar({
   onTripSettings,
   onBack,
 }: {
+  tripId: string
   data: TripData
   onRename: (name: string) => void
   onAddExpense: () => void
@@ -63,6 +66,7 @@ export function SpreadsheetToolbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-4">
+          <PresenceAvatars tripId={tripId} data={data} />
           {/* Total lives in the overview footer on phones */}
           <div className="hidden text-right sm:block">
             <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
