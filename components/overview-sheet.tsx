@@ -39,9 +39,6 @@ const DIRECTION_CAPTION = {
   even: 'settled up',
 } as const
 
-/** Row tail holding the edit + delete buttons; wider than the shared COL.gutter. */
-const ACTIONS_GUTTER = 'w-13 shrink-0'
-
 export function OverviewSheet({
   tripId,
   data,
@@ -104,7 +101,7 @@ export function OverviewSheet({
           <span className={COL.payer}>Paid by</span>
           <span className="hidden w-28 shrink-0 lg:block">Split</span>
           <span className={COL.money}>Amount</span>
-          <span className={ACTIONS_GUTTER} />
+          <span className={COL.actions} />
         </LedgerHeaderRow>
 
         {adding && (
@@ -168,7 +165,7 @@ export function OverviewSheet({
           >
             {formatMoney(total, data.currency)}
           </span>
-          <span className={ACTIONS_GUTTER} />
+          <span className={COL.actions} />
         </LedgerFooterRow>
       </LedgerCard>
 
@@ -362,7 +359,7 @@ function RemoteDraftRow({ data, viewer }: { data: TripData; viewer: Viewer }) {
       <span className={cn(COL.money, 'font-mono tabular-nums text-muted-foreground')}>
         {drafts.amount !== undefined ? draftMoney(drafts.amount, data.currency) : ''}
       </span>
-      <span className={ACTIONS_GUTTER} />
+      <span className={COL.actions} />
     </div>
   )
 }
@@ -466,7 +463,7 @@ function ExpenseRow({
         <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
           {amountText}
         </span>
-        <span className={cn(ACTIONS_GUTTER, 'flex items-center justify-end gap-1')}>
+        <span className={cn(COL.actions, 'flex items-center justify-end gap-1')}>
           <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
           <RowDeleteButton
             label={`Delete ${e.description}`}
