@@ -10,6 +10,7 @@ import {
   type TripData,
 } from '@/lib/expense-data'
 import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
 
 /** What opened the dialog: a plan row, a blank custom payment, or an edit. */
 export type SettleDialogState =
@@ -207,25 +208,5 @@ export function SettleUpDialog({
         </div>
       </form>
     </dialog>
-  )
-}
-
-function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string
-  error?: string
-  children: React.ReactNode
-}) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
-      {children}
-      {error && <span className="text-xs text-destructive">{error}</span>}
-    </label>
   )
 }

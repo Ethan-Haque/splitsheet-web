@@ -9,6 +9,7 @@ import { useFriends } from '@/lib/friends-store'
 import { CURRENCIES } from '@/lib/trips-data'
 import { useTrips } from '@/lib/trips-store'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
 import { CHART_BG, friendColor } from '@/components/person-avatar'
 import { submitKeys } from '@/components/money-input'
 import {
@@ -199,11 +200,12 @@ export function CreateTripSheet({
           </div>
 
           <Field
+            as="div"
             label="People on this trip"
             error={fields.memberUserIds ?? fields.ghostMembers}
           >
             {(friends.length > 0 || others.length > 0) && (
-              <div className="mb-2 flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2">
                 {friends.map((f) => {
                   const on = friendIds.includes(f.id)
                   return (
@@ -377,26 +379,6 @@ function InviteStepScreen({
           </div>
         </div>
       </main>
-    </div>
-  )
-}
-
-function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string
-  error?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div>
-      <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </label>
-      {children}
-      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
     </div>
   )
 }

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
 import { formatDate, formatMoney, type TripData } from '@/lib/expense-data'
 import {
   parseWithMapping,
@@ -223,16 +224,5 @@ function ColumnSelect({
         ))}
       </select>
     </Field>
-  )
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
-      {children}
-    </label>
   )
 }

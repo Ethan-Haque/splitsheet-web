@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Table2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
 import { ApiError, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth-store'
 
@@ -161,25 +162,5 @@ export function AuthScreen({
         </p>
       </div>
     </div>
-  )
-}
-
-function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string
-  error?: string
-  children: React.ReactNode
-}) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
-      {children}
-      {error && <span className="text-xs text-destructive">{error}</span>}
-    </label>
   )
 }
