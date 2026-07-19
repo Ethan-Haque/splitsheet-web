@@ -2,6 +2,9 @@
   "name": "trip-expense-splitter",
   "version": "0.1.0",
   "private": true,
+  "description": "Splitsheet — split trip expenses with friends in a spreadsheet-style ledger, with live balances and a minimal-transfer settle-up plan.",
+  "author": "Ethan Haque",
+  "license": "MIT",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
