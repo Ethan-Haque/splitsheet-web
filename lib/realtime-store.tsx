@@ -112,7 +112,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           (event.type === 'member:delete' && event.userId === userId)
         ) {
           setViewersByTrip((prev) => {
-            const { [event.tripId]: _gone, ...rest } = prev
+            if (!(event.tripId in prev)) return prev
+            const rest = { ...prev }
+            delete rest[event.tripId]
             return rest
           })
         }
