@@ -2,6 +2,7 @@
 
 import { ArrowRight, MapPin, Receipt, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useTripViewers } from '@/lib/realtime-store'
 import { formatMoney } from '@/lib/expense-data'
 import { formatRange, type TripStatus, type TripSummary } from '@/lib/trips-data'
 import { PersonAvatar } from '@/components/person-avatar'
@@ -29,6 +30,7 @@ export function TripCard({
   trip: TripSummary
   onOpen: (id: string) => void
 }) {
+  const viewers = useTripViewers(trip.id)
   const balance = trip.myBalance
   const owed = balance >= 0
 
@@ -52,6 +54,18 @@ export function TripCard({
           />
           {STATUS_LABEL[trip.status]}
         </span>
+        {viewers.length > 0 && (
+          <span
+            className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800 backdrop-blur"
+            title={`Viewing now: ${viewers.map((v) => v.name).join(', ')}`}
+          >
+            <span className="relative flex size-1.5" aria-hidden>
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
+              <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
+            </span>
+            {viewers.length} viewing
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col p-4">

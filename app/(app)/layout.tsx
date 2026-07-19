@@ -6,6 +6,7 @@ import { LegacyImportPrompt } from '@/components/legacy-import-prompt'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth-store'
 import { FriendsProvider } from '@/lib/friends-store'
+import { RealtimeProvider } from '@/lib/realtime-store'
 import { TripsProvider, useTrips } from '@/lib/trips-store'
 
 /**
@@ -21,10 +22,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <TripsProvider>
-      <FriendsProvider>
-        <TripsGate>{children}</TripsGate>
-        <LegacyImportPrompt />
-      </FriendsProvider>
+      {/* Inside TripsProvider: the realtime store applies server events to
+          trip state, and needs the signed-in user from the auth gate above. */}
+      <RealtimeProvider>
+        <FriendsProvider>
+          <TripsGate>{children}</TripsGate>
+          <LegacyImportPrompt />
+        </FriendsProvider>
+      </RealtimeProvider>
     </TripsProvider>
   )
 }

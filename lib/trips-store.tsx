@@ -11,6 +11,7 @@ import {
 } from 'react'
 import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
 import { COVER_GRADIENTS, type Trip, type TripSummary } from '@/lib/trips-data'
+import type { ServerEvent } from '@/lib/realtime-events'
 import {
   api,
   ApiError,
@@ -63,6 +64,16 @@ function settlementBody(s: Settlement): NewSettlement {
 
 export type OpenTripStatus = 'idle' | 'loading' | 'ready' | 'notFound' | 'error'
 
+/** Replace-by-id preserving position; unseen items append. Idempotent. */
+function upsertById<T extends { id: string }>(list: T[], incoming: T[]): T[] {
+  const existing = new Set(list.map((item) => item.id))
+  const byId = new Map(incoming.map((item) => [item.id, item]))
+  return [
+    ...list.map((item) => byId.get(item.id) ?? item),
+    ...incoming.filter((item) => !existing.has(item.id)),
+  ]
+}
+
 type TripsContextValue = {
   /** Slim dashboard rows; full data lives only on the open trip. */
   summaries: TripSummary[]
@@ -108,6 +119,13 @@ type TripsContextValue = {
     patch: SettlementPatch,
   ) => Promise<void>
   deleteSettlement: (tripId: string, settlementId: string) => Promise<void>
+  /**
+   * Applies a realtime event from another client. All applications are
+   * idempotent (upsert/filter by id), so replays and races with this
+   * client's own REST responses are harmless. `currentUserId` lets a
+   * member-removal event evict the current user from the trip.
+   */
+  applyServerEvent: (event: ServerEvent, currentUserId: string) => void
 }
 
 const TripsContext = createContext<TripsContextValue | null>(null)
@@ -275,6 +293,91 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  // Realtime events mutate the open trip in place; the dashboard summaries
+  // are server-derived, so they are refetched rather than patched.
+  const dropTrip = useCallback((tripId: string) => {
+    mutationEpoch.current++
+    setSummariesState((prev) => (prev ? prev.filter((t) => t.id !== tripId) : prev))
+    setOpenTripRaw((prev) => (prev && prev.id === tripId ? null : prev))
+  }, [])
+
+  const applyServerEvent = useCallback(
+    (event: ServerEvent, currentUserId: string) => {
+      switch (event.type) {
+        case 'expense:upsert':
+          patchTrip(event.tripId, (t) => ({
+            ...t,
+            expenses: upsertById(t.expenses, event.expenses),
+          }))
+          break
+        case 'expense:delete':
+          patchTrip(event.tripId, (t) => ({
+            ...t,
+            expenses: t.expenses.filter((e) => e.id !== event.expenseId),
+          }))
+          break
+        case 'charge:upsert':
+          patchTrip(event.tripId, (t) => ({
+            ...t,
+            charges: upsertById(t.charges, [event.charge]),
+          }))
+          break
+        case 'charge:delete':
+          patchTrip(event.tripId, (t) => ({
+            ...t,
+            charges: t.charges.filter((c) => c.id !== event.chargeId),
+          }))
+          break
+        case 'settlement:upsert':
+          patchTrip(event.tripId, (t) => ({
+            ...t,
+            settlements: upsertById(t.settlements, [event.settlement]),
+          }))
+          break
+        case 'settlement:delete':
+          patchTrip(event.tripId, (t) => ({
+            ...t,
+            settlements: t.settlements.filter((s) => s.id !== event.settlementId),
+          }))
+          break
+        case 'member:upsert':
+          patchTrip(event.tripId, (t) => ({
+            ...t,
+            people: upsertById(t.people, [event.person]),
+          }))
+          break
+        case 'member:delete':
+          if (event.userId === currentUserId) {
+            // We were removed; the trip disappears for us entirely.
+            dropTrip(event.tripId)
+          } else {
+            patchTrip(event.tripId, (t) => ({
+              ...t,
+              people: t.people.filter((p) => p.id !== event.memberId),
+            }))
+          }
+          break
+        case 'trip:snapshot':
+          // Refresh the open trip if it is this one. New membership arrives
+          // this way too, so the summaries list is reloaded regardless.
+          mutationEpoch.current++
+          setOpenTripRaw((prev) =>
+            prev && prev.id === event.tripId ? event.trip : prev,
+          )
+          summariesStale.current = true
+          void loadSummaries({ silent: true })
+          break
+        case 'trip:delete':
+          dropTrip(event.tripId)
+          break
+        case 'hello':
+        case 'presence':
+          break // handled by the realtime store, not trip data
+      }
+    },
+    [patchTrip, dropTrip, loadSummaries],
+  )
+
   const value = useMemo<TripsContextValue>(
     () => ({
       summaries: summaries ?? [],
@@ -286,6 +389,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       openTripError,
       setOpenTripId,
       reloadOpenTrip,
+      applyServerEvent,
       createTrip: async (input) => {
         const today = new Date().toISOString().slice(0, 10)
         const trip = await api.createTrip({
@@ -424,6 +528,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       reloadOpenTrip,
       loadSummaries,
       patchTrip,
+      applyServerEvent,
     ],
   )
 

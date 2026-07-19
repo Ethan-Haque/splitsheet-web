@@ -12,6 +12,7 @@ export const COL = {
   payer: 'w-20 shrink-0 lg:w-28',
   money: 'w-24 shrink-0 text-right',
   gutter: 'w-6 shrink-0',
+  actions: 'w-13 shrink-0',
 } as const
 
 export function LedgerCard({
@@ -62,9 +63,9 @@ export function RowDeleteButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+      className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 max-sm:size-8"
     >
-      <Trash2 className="size-3.5" aria-hidden />
+      <Trash2 className="size-3.5 max-sm:size-4" aria-hidden />
     </button>
   )
 }
@@ -81,9 +82,9 @@ export function RowEditButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+      className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 max-sm:size-8"
     >
-      <Pencil className="size-3.5" aria-hidden />
+      <Pencil className="size-3.5 max-sm:size-4" aria-hidden />
     </button>
   )
 }

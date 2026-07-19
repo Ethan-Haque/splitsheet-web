@@ -9,6 +9,15 @@ export const CHART_BG: Record<ChartColor, string> = {
   5: 'bg-chart-5',
 }
 
+/** Ring in a member's palette color (live-editing indicators). */
+export const CHART_RING: Record<ChartColor, string> = {
+  1: 'ring-chart-1',
+  2: 'ring-chart-2',
+  3: 'ring-chart-3',
+  4: 'ring-chart-4',
+  5: 'ring-chart-5',
+}
+
 /** Stable palette color for a friend outside any trip (trips assign real ones). */
 export function friendColor(id: string): ChartColor {
   let hash = 0

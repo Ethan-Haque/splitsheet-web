@@ -18,6 +18,7 @@ export function MoneyInput({
   onSubmit,
   onCancel,
   className,
+  variant = 'boxed',
 }: {
   currency: string
   value: string
@@ -25,10 +26,22 @@ export function MoneyInput({
   onSubmit: () => void
   onCancel: () => void
   className?: string
+  /** `cell` is borderless and fills its parent, for editing inside a ledger column. */
+  variant?: 'boxed' | 'cell'
 }) {
+  const cell = variant === 'cell'
   return (
-    <div className="flex items-center rounded-sm border border-input bg-card pl-2 text-sm focus-within:ring-2 focus-within:ring-ring">
-      <span className="text-muted-foreground">{currency}</span>
+    <div
+      className={cn(
+        'flex items-center text-sm focus-within:ring-2 focus-within:ring-ring',
+        cell
+          ? '-mx-1 rounded-sm px-1'
+          : 'rounded-sm border border-input bg-card pl-2',
+      )}
+    >
+      <span className={cn('text-muted-foreground', cell && 'text-xs')}>
+        {currency}
+      </span>
       <input
         inputMode="decimal"
         placeholder="0.00"
@@ -37,7 +50,8 @@ export function MoneyInput({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={submitKeys(onSubmit, onCancel)}
         className={cn(
-          'w-24 bg-transparent px-1 py-1.5 text-right font-mono tabular-nums text-foreground outline-none',
+          'bg-transparent text-right font-mono tabular-nums text-foreground outline-none',
+          cell ? 'min-w-0 flex-1 pl-1' : 'w-24 px-1 py-1.5',
           className,
         )}
       />

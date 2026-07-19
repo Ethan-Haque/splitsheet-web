@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import {
   CATEGORIES,
+  formatDate,
   formatMoney,
   round2,
   uid,
@@ -15,9 +15,20 @@ import {
   type TripData,
 } from '@/lib/expense-data'
 import { MoneyInput, submitKeys } from '@/components/money-input'
-import { CHART_BG } from '@/components/person-avatar'
+import { CHART_BG, PersonAvatar } from '@/components/person-avatar'
+import { COL } from '@/components/ledger'
 
 const DEFAULT_CATEGORY: Category = 'Food'
+
+/**
+ * Borderless in-row input: the edit row must keep the exact geometry of the
+ * read-only row, so fields carry no box chrome — just a focus ring.
+ */
+const CELL_INPUT =
+  'rounded-sm bg-transparent outline-none focus:ring-2 focus:ring-ring'
+
+/** Keep in sync with the `duration-200` on the extras panel. */
+const PANEL_ANIMATION_MS = 200
 
 /** UI split modes; percent is stored as `shares` with weights of percent × 100. */
 type UiSplitMode = 'equal' | 'shares' | 'percent' | 'exact'
@@ -111,12 +122,21 @@ export function ExpenseFormRow({
   initial,
   onSave,
   onCancel,
+  onDraftChange,
 }: {
   data: TripData
   initial?: Expense
   onSave: (e: Expense) => void
   onCancel: () => void
+  /** Live-collaboration hook: every touched field so far, plus the one just typed in. */
+  onDraftChange?: (drafts: Record<string, string>, field: string) => void
 }) {
+  const draftsRef = useRef<Record<string, string>>({})
+  function reportDraft(field: string, value: string) {
+    if (!onDraftChange) return
+    draftsRef.current = { ...draftsRef.current, [field]: value }
+    onDraftChange(draftsRef.current, field)
+  }
   const today = new Date().toISOString().slice(0, 10)
   const [date, setDate] = useState(initial?.date ?? today)
   const [description, setDescription] = useState(initial?.description ?? '')
@@ -171,9 +191,23 @@ export function ExpenseFormRow({
     })
   }
 
+  // The parent unmounts this row on save/cancel, so collapse the extras
+  // panel first and only then hand off — otherwise it vanishes with no
+  // counterpart to the slide-open animation.
+  const [closing, setClosing] = useState(false)
+  function closeThen(fn: () => void) {
+    if (closing) return
+    setClosing(true)
+    window.setTimeout(fn, PANEL_ANIMATION_MS)
+  }
+
+  function cancel() {
+    closeThen(onCancel)
+  }
+
   function submit() {
-    if (!valid || !split.ok) return
-    onSave({
+    if (!valid || !split.ok || closing) return
+    const expense: Expense = {
       id: initial?.id ?? uid('e'),
       date,
       description: description.trim(),
@@ -183,168 +217,316 @@ export function ExpenseFormRow({
       participants,
       splitMode: split.splitMode,
       splits: split.splits,
-    })
+    }
+    closeThen(() => onSave(expense))
+  }
+
+  // Field setters shared by the desktop and stacked layouts.
+  function changeDate(v: string) {
+    setDate(v)
+    reportDraft('date', v)
+  }
+  function changeDescription(v: string) {
+    setDescription(v)
+    reportDraft('description', v)
+  }
+  function changeCategory(v: string) {
+    setCategory(v as Category)
+    reportDraft('category', v)
+  }
+  function changePaidBy(v: string) {
+    setPaidBy(v)
+    reportDraft('paidBy', data.people.find((p) => p.id === v)?.name ?? '')
+  }
+  function changeAmount(v: string) {
+    setAmount(v)
+    reportDraft('amount', v)
+  }
+
+  /**
+   * A native date input can't fit the ledger's date column, so the cell shows
+   * the formatted date with an invisible input on top driving the picker.
+   */
+  function dateCell(className?: string) {
+    return (
+      <label
+        className={cn(
+          'relative cursor-pointer rounded-sm font-mono text-xs text-muted-foreground focus-within:ring-2 focus-within:ring-ring',
+          className,
+        )}
+      >
+        {date ? formatDate(date) : '—'}
+        <input
+          type="date"
+          value={date}
+          onChange={(e) => changeDate(e.target.value)}
+          onClick={(e) => e.currentTarget.showPicker?.()}
+          className="absolute inset-0 size-full cursor-pointer opacity-0"
+          aria-label="Date"
+        />
+      </label>
+    )
+  }
+
+  function categorySelect(className?: string) {
+    return (
+      <select
+        value={category}
+        onChange={(e) => changeCategory(e.target.value)}
+        aria-label="Category"
+        className={cn('text-xs text-foreground', CELL_INPUT, className)}
+      >
+        {CATEGORIES.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+    )
+  }
+
+  function payerSelect(className?: string) {
+    return (
+      <select
+        value={paidBy}
+        onChange={(e) => changePaidBy(e.target.value)}
+        aria-label="Paid by"
+        className={cn(
+          'truncate text-xs text-muted-foreground',
+          CELL_INPUT,
+          className,
+        )}
+      >
+        {data.people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    )
+  }
+
+  function actionButtons() {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!valid}
+          aria-label={initial ? 'Save' : 'Add'}
+          className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 max-sm:size-8"
+        >
+          <Check className="size-3.5 max-sm:size-4" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={cancel}
+          aria-label="Cancel"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-sm:size-8"
+        >
+          <X className="size-3.5 max-sm:size-4" aria-hidden />
+        </button>
+      </>
+    )
   }
 
   return (
-    <div className="border-b border-primary/40 bg-accent/40">
-      <div className="flex flex-col gap-3 px-3 py-3 sm:px-4">
-        {/* Stacks into a 2-column grid on phones; single wrap line on sm+. */}
-        <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+    <div className="border-b border-primary/40 bg-accent/40 text-sm">
+      {/*
+       * Line 1 mirrors ExpenseRow's geometry exactly (both breakpoints) so
+       * entering edit mode never moves the row; extras only grow below.
+       */}
+      <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
+        {dateCell(COL.date)}
+        <input
+          autoFocus
+          placeholder="What was it for?"
+          value={description}
+          onChange={(e) => changeDescription(e.target.value)}
+          onKeyDown={submitKeys(submit, cancel)}
+          className={cn(
+            '-mx-1 min-w-0 flex-1 px-1 font-medium text-foreground placeholder:font-normal placeholder:text-muted-foreground',
+            CELL_INPUT,
+          )}
+        />
+        {categorySelect('hidden w-24 shrink-0 md:block')}
+        <span className={COL.payer}>{payerSelect('w-full')}</span>
+        <span className="hidden w-28 shrink-0 lg:flex lg:-space-x-1">
+          {data.people.map((p) => (
+            <PersonAvatar
+              key={p.id}
+              person={p}
+              size="sm"
+              faded={!participants.includes(p.id)}
+              className="ring-2 ring-card"
+            />
+          ))}
+        </span>
+        <span className={COL.money}>
+          <MoneyInput
+            variant="cell"
+            currency={data.currency}
+            value={amount}
+            onChange={changeAmount}
+            onSubmit={submit}
+            onCancel={cancel}
           />
+        </span>
+        <span className={cn(COL.actions, 'flex items-center justify-end gap-1')}>
+          {actionButtons()}
+        </span>
+      </div>
+
+      {/* Stacked two-line layout on phones, mirroring the read-only row. */}
+      <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
+        <div className="flex items-center gap-3">
           <input
             autoFocus
             placeholder="What was it for?"
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            onKeyDown={submitKeys(submit, onCancel)}
-            className="order-first col-span-2 min-w-0 rounded-sm border border-input bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring sm:order-none sm:min-w-40 sm:flex-1"
+            onChange={(e) => changeDescription(e.target.value)}
+            onKeyDown={submitKeys(submit, cancel)}
+            className={cn(
+              '-mx-1 min-w-0 flex-1 px-1 font-medium text-foreground placeholder:font-normal placeholder:text-muted-foreground',
+              CELL_INPUT,
+            )}
           />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as Category)}
-            className="rounded-sm border border-input bg-card px-2 py-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <div className="flex items-center gap-1 rounded-sm border border-input bg-card px-2 py-1.5 text-xs">
-            <span className="text-muted-foreground">Paid</span>
-            <select
-              value={paidBy}
-              onChange={(e) => setPaidBy(e.target.value)}
-              className="bg-transparent text-foreground outline-none max-sm:flex-1"
-              aria-label="Paid by"
-            >
-              {data.people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <MoneyInput
-            currency={data.currency}
-            value={amount}
-            onChange={setAmount}
-            onSubmit={submit}
-            onCancel={onCancel}
-            className="max-sm:flex-1"
-          />
+          <span className="w-20 shrink-0">
+            <MoneyInput
+              variant="cell"
+              currency={data.currency}
+              value={amount}
+              onChange={changeAmount}
+              onSubmit={submit}
+              onCancel={cancel}
+            />
+          </span>
+          {actionButtons()}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Split between</span>
-          {data.people.map((p) => {
-            const on = participants.includes(p.id)
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => toggle(p.id)}
-                aria-pressed={on}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors',
-                  on
-                    ? 'border-transparent bg-primary/10 text-foreground'
-                    : 'border-input text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <span
-                  className={cn(
-                    'size-2 rounded-full',
-                    CHART_BG[p.color],
-                    !on && 'opacity-30',
-                  )}
-                  aria-hidden
-                />
-                {p.name}
-              </button>
-            )
-          })}
-
-          <div className="ml-auto flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={onCancel} className="gap-1">
-              <X className="size-4" aria-hidden />
-              Cancel
-            </Button>
-            <Button size="sm" onClick={submit} disabled={!valid} className="gap-1">
-              <Check className="size-4" aria-hidden />
-              {initial ? 'Save' : 'Add'}
-            </Button>
-          </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          {dateCell()}
+          {payerSelect('max-w-24')}
+          {categorySelect()}
         </div>
+      </div>
 
-        {/* How to split */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Split as</span>
-          <div className="flex overflow-hidden rounded-md border border-input">
-            {SPLIT_MODE_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => switchSplitUi(opt.value)}
-                aria-pressed={splitUi === opt.value}
-                title={opt.hint}
-                className={cn(
-                  'px-2.5 py-1 text-xs font-medium transition-colors',
-                  splitUi === opt.value
-                    ? 'bg-primary/10 text-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
+      {/* Everything beyond the row itself slides open underneath. */}
+      <div
+        className={cn(
+          'grid overflow-hidden transition-[grid-template-rows] duration-200',
+          closing
+            ? 'grid-rows-[0fr]'
+            : 'grid-rows-[1fr] starting:grid-rows-[0fr]',
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-col gap-2 border-t border-primary/20 px-3 pb-2.5 pt-2 sm:px-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                Split between
+              </span>
+              {data.people.map((p) => {
+                const on = participants.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => toggle(p.id)}
+                    aria-pressed={on}
+                    title={p.name}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors',
+                      on
+                        ? 'border-transparent bg-primary/10 text-foreground'
+                        : 'border-input text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'size-2 shrink-0 rounded-full',
+                        CHART_BG[p.color],
+                        !on && 'opacity-30',
+                      )}
+                      aria-hidden
+                    />
+                    <span className="max-w-24 truncate">{p.name}</span>
+                  </button>
+                )
+              })}
+
+              {/* The row's category cell only exists at md+. */}
+              <label className="ml-auto hidden items-center gap-1.5 sm:flex md:hidden">
+                <span className="text-xs text-muted-foreground">Category</span>
+                {categorySelect()}
+              </label>
+            </div>
+
+            {/* How to split */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                Split as
+              </span>
+              <div className="flex overflow-hidden rounded-md border border-input">
+                {SPLIT_MODE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => switchSplitUi(opt.value)}
+                    aria-pressed={splitUi === opt.value}
+                    title={opt.hint}
+                    className={cn(
+                      'px-2.5 py-1 text-xs font-medium transition-colors',
+                      splitUi === opt.value
+                        ? 'bg-primary/10 text-foreground'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {splitUi !== 'equal' &&
+                participants.map((id) => {
+                  const person = data.people.find((p) => p.id === id)
+                  if (!person) return null
+                  return (
+                    <label
+                      key={id}
+                      className="inline-flex items-center gap-1 rounded-sm border border-input bg-card px-1.5 py-1 text-xs"
+                    >
+                      <span className="max-w-20 truncate text-muted-foreground">
+                        {person.name}
+                      </span>
+                      <input
+                        inputMode="decimal"
+                        value={splitValues[id] ?? ''}
+                        onChange={(e) =>
+                          setSplitValues((prev) => ({ ...prev, [id]: e.target.value }))
+                        }
+                        onKeyDown={submitKeys(submit, cancel)}
+                        aria-label={`${person.name}'s ${splitUi === 'exact' ? 'amount' : splitUi === 'percent' ? 'percent' : 'shares'}`}
+                        className="w-14 bg-transparent text-right font-mono tabular-nums text-foreground outline-none"
+                      />
+                      {splitUi === 'percent' && (
+                        <span className="text-muted-foreground" aria-hidden>
+                          %
+                        </span>
+                      )}
+                    </label>
+                  )
+                })}
+
+              {splitUi !== 'equal' && !split.ok && (
+                <span className="text-xs text-destructive">{split.error}</span>
+              )}
+              {splitUi === 'exact' && split.ok && !Number.isNaN(amountNum) && (
+                <span className="text-xs text-muted-foreground">
+                  adds up to {formatMoney(amountNum, data.currencyCode)}
+                </span>
+              )}
+            </div>
           </div>
-
-          {splitUi !== 'equal' &&
-            participants.map((id) => {
-              const person = data.people.find((p) => p.id === id)
-              if (!person) return null
-              return (
-                <label
-                  key={id}
-                  className="inline-flex items-center gap-1 rounded-sm border border-input bg-card px-1.5 py-1 text-xs"
-                >
-                  <span className="max-w-20 truncate text-muted-foreground">
-                    {person.name}
-                  </span>
-                  <input
-                    inputMode="decimal"
-                    value={splitValues[id] ?? ''}
-                    onChange={(e) =>
-                      setSplitValues((prev) => ({ ...prev, [id]: e.target.value }))
-                    }
-                    onKeyDown={submitKeys(submit, onCancel)}
-                    aria-label={`${person.name}'s ${splitUi === 'exact' ? 'amount' : splitUi === 'percent' ? 'percent' : 'shares'}`}
-                    className="w-14 bg-transparent text-right font-mono tabular-nums text-foreground outline-none"
-                  />
-                  {splitUi === 'percent' && (
-                    <span className="text-muted-foreground" aria-hidden>
-                      %
-                    </span>
-                  )}
-                </label>
-              )
-            })}
-
-          {splitUi !== 'equal' && !split.ok && (
-            <span className="text-xs text-destructive">{split.error}</span>
-          )}
-          {splitUi === 'exact' && split.ok && !Number.isNaN(amountNum) && (
-            <span className="text-xs text-muted-foreground">
-              adds up to {formatMoney(amountNum, data.currencyCode)}
-            </span>
-          )}
         </div>
       </div>
     </div>
