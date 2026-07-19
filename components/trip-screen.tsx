@@ -1,25 +1,38 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { CenteredNote } from '@/components/centered-note'
 import { ExpenseSplitter } from '@/components/expense-splitter'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { parseSheetParam, tripPath } from '@/lib/routes'
+import { parseSheetParam, parseViewParam, tripPath, type TripView } from '@/lib/routes'
 import { useTrips } from '@/lib/trips-store'
+import { settleViewTransition, withViewTransition } from '@/lib/view-transition'
 
-/** Binds a trip route (/trips/[tripId]?sheet=<memberId>) to the workspace. */
+/** Binds a trip route (/trips/[tripId]?sheet=<memberId>&view=<view>) to the workspace. */
 export function TripScreen({ tripId }: { tripId: string }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { openTrip, openTripStatus, openTripError, setOpenTripId, reloadOpenTrip } =
     useTrips()
 
+  const sheetParam = searchParams.get('sheet')
+  const viewParam = searchParams.get('view')
+  // Whether the open view is a history entry we pushed, and can pop back off.
+  const pushedViewRef = useRef(false)
+
   useEffect(() => {
     setOpenTripId(tripId)
     return () => setOpenTripId(null)
   }, [tripId, setOpenTripId])
+
+  useEffect(() => {
+    // The params drive what's on screen, so this is the point where a pending
+    // sheet cross-fade has its new DOM to capture.
+    settleViewTransition()
+    if (!viewParam) pushedViewRef.current = false
+  }, [sheetParam, viewParam])
 
   if (openTripStatus === 'notFound') {
     return (
@@ -46,18 +59,50 @@ export function TripScreen({ tripId }: { tripId: string }) {
   const trip = openTripStatus === 'ready' && openTrip?.id === tripId ? openTrip : null
   if (!trip) return <CenteredNote>Loading trip…</CenteredNote>
 
-  const activePersonId = parseSheetParam(trip, searchParams.get('sheet'))
+  const activePersonId = parseSheetParam(trip, sheetParam)
+  const activeView = parseViewParam(viewParam)
+
+  function selectSheet(personId: string | null) {
+    // replace() keeps high-frequency tab switches out of history: the URL
+    // always names the open sheet, and Back returns to the dashboard. Picking
+    // a tab also closes whatever view was layered over it.
+    withViewTransition(() =>
+      router.replace(tripPath(tripId, personId), { scroll: false }),
+    )
+  }
+
+  function openView(view: TripView) {
+    const url = tripPath(tripId, sheetParam, view)
+    if (activeView) {
+      // Swapping between views reuses the entry instead of stacking them.
+      withViewTransition(() => router.replace(url, { scroll: false }))
+    } else {
+      pushedViewRef.current = true
+      withViewTransition(() => router.push(url, { scroll: false }))
+    }
+  }
+
+  function closeView() {
+    if (pushedViewRef.current) {
+      withViewTransition(() => router.back()) // back to the sheet underneath
+    } else {
+      // Deep-linked straight into the view: strip the param rather than
+      // popping, which would leave the app entirely.
+      withViewTransition(() =>
+        router.replace(tripPath(tripId, sheetParam), { scroll: false }),
+      )
+    }
+  }
 
   return (
     <ExpenseSplitter
       key={trip.id}
       trip={trip}
       activePersonId={activePersonId}
-      // replace() keeps high-frequency tab switches out of history: the URL
-      // always names the open sheet, and Back returns to the dashboard.
-      onSelectSheet={(personId) =>
-        router.replace(tripPath(trip.id, personId), { scroll: false })
-      }
+      activeView={activeView}
+      onSelectSheet={selectSheet}
+      onOpenView={openView}
+      onCloseView={closeView}
       onBack={() => router.push('/')}
     />
   )

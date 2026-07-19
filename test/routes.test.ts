@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSheetParam, tripPath } from '@/lib/routes'
+import { parseSheetParam, parseViewParam, tripPath } from '@/lib/routes'
 
 const people = [
   { id: 'm1', name: 'Ana', color: 1 as const },
@@ -21,6 +21,29 @@ describe('tripPath', () => {
 
   it('URL-encodes ids defensively', () => {
     expect(tripPath('a/b', 'c d')).toBe('/trips/a%2Fb?sheet=c%20d')
+  })
+
+  it('keeps the sheet param underneath an open view', () => {
+    expect(tripPath('abc', 'm1', 'settings')).toBe(
+      '/trips/abc?sheet=m1&view=settings',
+    )
+  })
+
+  it('adds the view param on its own from the Overview', () => {
+    expect(tripPath('abc', null, 'people')).toBe('/trips/abc?view=people')
+  })
+})
+
+describe('parseViewParam', () => {
+  it('returns the known views', () => {
+    expect(parseViewParam('settings')).toBe('settings')
+    expect(parseViewParam('people')).toBe('people')
+  })
+
+  it('falls back to no view for anything else', () => {
+    expect(parseViewParam('bogus')).toBeNull()
+    expect(parseViewParam(null)).toBeNull()
+    expect(parseViewParam('')).toBeNull()
   })
 })
 

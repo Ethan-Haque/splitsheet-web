@@ -4,16 +4,34 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
- * Shared column widths for the ledger tables so the Overview and person
- * sheets align exactly and switching tabs doesn't shift the columns.
+ * Shared column slots for the ledger tables. Both sheets must render the same
+ * slots in the same order — that is what keeps every column boundary in the
+ * same place, so switching tabs never reflows the rows the user is reading.
  */
 export const COL = {
   date: 'w-12 shrink-0',
   payer: 'w-20 shrink-0 lg:w-28',
+  mid: 'hidden w-24 shrink-0 md:block', // Overview: category · person: amount
+  wide: 'hidden w-28 shrink-0 lg:block', // Overview: split · person: own share
   money: 'w-24 shrink-0 text-right',
   gutter: 'w-6 shrink-0',
   actions: 'w-13 shrink-0',
 } as const
+
+/**
+ * The single-line row on sm+. Shared so both sheets get the same padding and
+ * height: the min-height clears the Overview's ringed split avatars, which are
+ * taller than a line of text, and would otherwise make its rows the taller of
+ * the two.
+ */
+export const LEDGER_ROW = 'hidden min-h-11 items-center gap-3 px-3 py-2.5 sm:flex sm:px-4'
+
+/**
+ * The stacked two-line row below sm. Its min-height matches the Overview's,
+ * whose row-action buttons are sized for touch and set the taller rhythm.
+ */
+export const LEDGER_ROW_STACKED =
+  'flex min-h-17.5 flex-col justify-center gap-0.5 px-3 py-2.5 sm:hidden'
 
 export function LedgerCard({
   className,
@@ -25,7 +43,11 @@ export function LedgerCard({
   return (
     <div
       className={cn(
-        'overflow-hidden rounded-lg border border-border bg-card',
+        // overflow-x-clip, not overflow-hidden: hidden would make this a scroll
+        // container and freeze the sticky header row against the card. Rounding
+        // the edge children replaces the corner clipping that came with it.
+        'overflow-x-clip rounded-lg border border-border bg-card',
+        '[&>*:first-child]:rounded-t-lg [&>*:last-child]:rounded-b-lg',
         className,
       )}
     >
@@ -37,8 +59,13 @@ export function LedgerCard({
 /** Column captions; hidden below sm where rows stack into two lines. */
 export function LedgerHeaderRow({ children }: { children: React.ReactNode }) {
   return (
-    <div className="hidden items-center gap-3 border-b border-border bg-muted/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:flex sm:px-4">
-      {children}
+    // Sticks to <main>, the screen's only scroll container, so the captions land
+    // flush under the toolbar. bg-card backs the translucent strip: once it
+    // detaches it has rows passing beneath it, not the card, to composite over.
+    <div className="sticky top-0 z-10 hidden bg-card sm:block">
+      <div className="flex items-center gap-3 rounded-t-lg border-b border-border bg-muted/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:px-4">
+        {children}
+      </div>
     </div>
   )
 }

@@ -23,6 +23,8 @@ import { PersonAvatar } from '@/components/person-avatar'
 import { PersonCharges } from '@/components/person-charges'
 import {
   COL,
+  LEDGER_ROW,
+  LEDGER_ROW_STACKED,
   LedgerCard,
   LedgerHeaderRow,
   SheetHeader,
@@ -87,10 +89,10 @@ export function PersonSheet({
           <span className={COL.date}>Date</span>
           <span className="flex-1">Description</span>
           <span className={COL.payer}>Paid by</span>
-          <span className={cn(COL.money, 'hidden md:block')}>Amount</span>
-          <span className={COL.money}>Your share</span>
+          <span className={cn(COL.mid, 'text-right')}>Amount</span>
+          <span className={cn(COL.wide, 'text-right')}>Your share</span>
           <span className={COL.money}>Net</span>
-          <span className={COL.gutter} />
+          <span className={COL.actions} />
         </LedgerHeaderRow>
 
         {data.expenses.map((e) => (
@@ -192,7 +194,7 @@ function PersonExpenseRow({
       )}
     >
       {/* Stacked two-line row on phones */}
-      <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
+      <div className={LEDGER_ROW_STACKED}>
         <div className="flex items-center gap-3">
           <span className="flex-1 truncate font-medium text-foreground">
             {e.description}
@@ -214,7 +216,7 @@ function PersonExpenseRow({
       </div>
 
       {/* Single-line column row on sm+ */}
-      <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
+      <div className={LEDGER_ROW}>
         <span className={cn(COL.date, 'font-mono text-xs text-muted-foreground')}>
           {formatDate(e.date)}
         </span>
@@ -229,13 +231,15 @@ function PersonExpenseRow({
         </span>
         <span
           className={cn(
-            COL.money,
-            'hidden font-mono tabular-nums text-muted-foreground md:block',
+            COL.mid,
+            'text-right font-mono tabular-nums text-muted-foreground',
           )}
         >
           {formatMoney(e.amount, data.currencyCode)}
         </span>
-        <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
+        <span
+          className={cn(COL.wide, 'text-right font-mono tabular-nums text-foreground')}
+        >
           {involved ? formatMoney(myShare, data.currencyCode) : '—'}
         </span>
         <BalanceAmount
@@ -243,7 +247,7 @@ function PersonExpenseRow({
           currency={data.currencyCode}
           className={COL.money}
         />
-        <span className={COL.gutter} />
+        <span className={COL.actions} />
       </div>
     </div>
   )

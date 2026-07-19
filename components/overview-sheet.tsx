@@ -26,6 +26,8 @@ import { ExpenseFormRow } from '@/components/add-expense-row'
 import { TripInsights } from '@/components/trip-insights'
 import {
   COL,
+  LEDGER_ROW,
+  LEDGER_ROW_STACKED,
   LedgerCard,
   LedgerFooterRow,
   LedgerHeaderRow,
@@ -103,9 +105,9 @@ export function OverviewSheet({
         <LedgerHeaderRow>
           <span className={COL.date}>Date</span>
           <span className="flex-1">Description</span>
-          <span className="hidden w-24 shrink-0 md:block">Category</span>
           <span className={COL.payer}>Paid by</span>
-          <span className="hidden w-28 shrink-0 lg:block">Split</span>
+          <span className={COL.mid}>Category</span>
+          <span className={COL.wide}>Split</span>
           <span className={COL.money}>Amount</span>
           <span className={COL.actions} />
         </LedgerHeaderRow>
@@ -432,7 +434,7 @@ function ExpenseRow({
       )}
     >
       {/* Stacked two-line row on phones */}
-      <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
+      <div className={LEDGER_ROW_STACKED}>
         <div className="flex items-center gap-3">
           <span className="flex-1 truncate font-medium text-foreground">
             {description}
@@ -457,7 +459,7 @@ function ExpenseRow({
       </div>
 
       {/* Single-line column row on sm+ */}
-      <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
+      <div className={LEDGER_ROW}>
         <span className={cn(COL.date, 'font-mono text-xs text-muted-foreground')}>
           {formatDate(date)}
         </span>
@@ -467,18 +469,18 @@ function ExpenseRow({
           </span>
           {editorPerson && <EditingChip person={editorPerson} />}
         </span>
-        <span className="hidden w-24 shrink-0 md:block">
-          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">
-            {category}
-          </span>
-        </span>
         <span className={cn(COL.payer, 'flex items-center gap-1.5')}>
           {payer && !drafts.paidBy && <PersonAvatar person={payer} size="sm" />}
           <span className="hidden truncate text-xs text-muted-foreground lg:inline">
             {payerName}
           </span>
         </span>
-        <span className="hidden w-28 shrink-0 lg:flex lg:-space-x-1">
+        <span className={COL.mid}>
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">
+            {category}
+          </span>
+        </span>
+        <span className={cn(COL.wide, 'lg:flex lg:-space-x-1')}>
           <span className="sr-only">Split between {participantNames}</span>
           {data.people.map((p) => (
             <PersonAvatar

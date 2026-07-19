@@ -93,3 +93,13 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 }
+
+/* Sheet switches cross-fade the whole screen rather than snapping. Nothing
+   inside declares a view-transition-name: a named group renders in the top
+   layer, above the toolbar and tab bar, which have no stacking context of their
+   own. Reduced motion is handled in lib/view-transition.ts, which skips the
+   transition entirely. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}

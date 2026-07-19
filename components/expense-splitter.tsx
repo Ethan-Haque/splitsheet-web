@@ -18,6 +18,7 @@ import {
 import { useCurrentUser } from '@/lib/auth-store'
 import { useTripPresence } from '@/lib/realtime-store'
 import { useTrip } from '@/lib/trips-store'
+import { type TripView } from '@/lib/routes'
 import { defaultCustomPayment, type Trip } from '@/lib/trips-data'
 import {
   SettleUpDialog,
@@ -43,13 +44,20 @@ type ImportState =
 export function ExpenseSplitter({
   trip,
   activePersonId,
+  activeView,
   onSelectSheet,
+  onOpenView,
+  onCloseView,
   onBack,
 }: {
   trip: Trip
   /** The open person sheet (null = Overview); owned by the route's URL. */
   activePersonId: string | null
+  /** Settings/people, layered over the open sheet; also owned by the URL. */
+  activeView: TripView | null
   onSelectSheet: (personId: string | null) => void
+  onOpenView: (view: TripView) => void
+  onCloseView: () => void
   onBack?: () => void
 }) {
   const user = useCurrentUser()
@@ -58,8 +66,6 @@ export function ExpenseSplitter({
   const toastError = useErrorToast()
   useTripPresence(trip.id) // announce this tab as viewing while mounted
   const [adding, setAdding] = useState(false)
-  const [managingPeople, setManagingPeople] = useState(false)
-  const [managingTrip, setManagingTrip] = useState(false)
   const [importState, setImportState] = useState<ImportState | null>(null)
   const [settleDialog, setSettleDialog] = useState<SettleDialogState | null>(null)
 
@@ -74,33 +80,27 @@ export function ExpenseSplitter({
     if (personId !== null) {
       setAdding(false)
       setImportState(null)
-      setManagingPeople(false)
-      setManagingTrip(false)
     }
   }
 
   function startAdd() {
     onSelectSheet(null)
     setImportState(null)
-    setManagingPeople(false)
-    setManagingTrip(false)
     setAdding(true)
   }
 
+  // Opening a view leaves the sheet in the URL underneath it, so Back returns
+  // to the sheet the user was reading rather than to the dashboard.
   function startManagePeople() {
-    onSelectSheet(null)
     setImportState(null)
     setAdding(false)
-    setManagingTrip(false)
-    setManagingPeople(true)
+    onOpenView('people')
   }
 
   function startTripSettings() {
-    onSelectSheet(null)
     setImportState(null)
     setAdding(false)
-    setManagingPeople(false)
-    setManagingTrip(true)
+    onOpenView('settings')
   }
 
   async function handleImportFile(file: File) {
@@ -119,10 +119,8 @@ export function ExpenseSplitter({
           : { stage: 'mapping', header, records: rows },
       )
     }
-    onSelectSheet(null)
+    onSelectSheet(null) // also clears an open view, which the import replaces
     setAdding(false)
-    setManagingPeople(false)
-    setManagingTrip(false)
   }
 
   const activePerson = activePersonId
@@ -176,28 +174,7 @@ export function ExpenseSplitter({
       />
 
       <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        {managingTrip ? (
-          <TripSettingsSheet
-            data={trip}
-            canDelete={
-              trip.people.find((p) => p.userId === user.id)?.role === 'owner'
-            }
-            onSave={actions.update}
-            onDelete={async () => {
-              await actions.deleteTrip()
-              onBack?.() // the route no longer has a trip to show
-            }}
-            onClose={() => setManagingTrip(false)}
-          />
-        ) : managingPeople ? (
-          <PeopleSheet
-            tripId={trip.id}
-            data={trip}
-            onAddMember={actions.addMember}
-            onRemoveMember={actions.removeMember}
-            onClose={() => setManagingPeople(false)}
-          />
-        ) : importState?.stage === 'mapping' ? (
+        {importState?.stage === 'mapping' ? (
           <ImportMappingSheet
             data={trip}
             header={importState.header}
@@ -224,6 +201,27 @@ export function ExpenseSplitter({
               }
             }}
             onCancel={() => setImportState(null)}
+          />
+        ) : activeView === 'settings' ? (
+          <TripSettingsSheet
+            data={trip}
+            canDelete={
+              trip.people.find((p) => p.userId === user.id)?.role === 'owner'
+            }
+            onSave={actions.update}
+            onDelete={async () => {
+              await actions.deleteTrip()
+              onBack?.() // the route no longer has a trip to show
+            }}
+            onClose={onCloseView}
+          />
+        ) : activeView === 'people' ? (
+          <PeopleSheet
+            tripId={trip.id}
+            data={trip}
+            onAddMember={actions.addMember}
+            onRemoveMember={actions.removeMember}
+            onClose={onCloseView}
           />
         ) : activePerson ? (
           <PersonSheet
