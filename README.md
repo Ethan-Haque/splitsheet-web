@@ -4,6 +4,21 @@ Split trip expenses with friends in a spreadsheet-style ledger: one tab per pers
 
 The UI is this repo. All persistence lives in the separate REST API, [`expense-spliiter-backend`](../expense-spliiter-backend) (Express 5 + PostgreSQL, cookie sessions) — run it first or the app has nothing to talk to.
 
+Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailwind v4, and vitest.
+
+![The trip ledger — one row per expense, with who paid and who it was split between](docs/screenshots/ledger.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard.png" alt="Dashboard listing trips with net balances and recent activity"></td>
+    <td width="50%"><img src="docs/screenshots/settle-up.png" alt="Balances, category insights, and the settle-up plan"></td>
+  </tr>
+  <tr>
+    <td>Trips dashboard — net position across every trip.</td>
+    <td>Balances, insights, and the minimal-transfer settle-up plan.</td>
+  </tr>
+</table>
+
 ## Features
 
 - **Trips** with members, statuses (upcoming/active/settled), covers, and a currency picker.
@@ -12,6 +27,10 @@ The UI is this repo. All persistence lives in the separate REST API, [`expense-s
 - **Direct charges** (person-to-person IOUs) outside shared expenses.
 - **CSV import**: parse a card-statement export, auto-guess categories, review and deduplicate before adding.
 - **Friends & invites**: befriend by email, add friends straight onto trips, or mint a `/join/<code>` link — including claim links that hand a ghost member's history to a new account.
+- **Realtime**: a server-sent event stream pushes other members' edits into the open trip and shows who else is viewing it, so two people editing the same ledger see each other's changes without reloading.
+- **Insights**: spending broken down by category and by person.
+- **CSV export** of the ledger and of the settle-up plan.
+- **Light/dark theme**, applied before first paint so there's no flash on load.
 
 ## Setup
 
@@ -40,13 +59,18 @@ npm run dev                  # http://localhost:3000
 
 ## Architecture
 
-- `app/` — App Router shell: `/` mounts the client app, `/join/[code]` is the invite landing page.
-- `components/` — client components; `app-shell.tsx` wires the providers and screen switching, `expense-splitter.tsx` is the per-trip workspace, `components/ui/` holds the button/toast/confirm-dialog primitives.
+- `app/` — App Router. The `(app)` group holds the authenticated shell: `/` is the trips dashboard, `/trips/[tripId]` a trip workspace, `/trips/new` the create form. `/join/[code]` is the public invite landing page.
+- `components/` — client components; `expense-splitter.tsx` is the per-trip workspace, `ledger.tsx` the spreadsheet surface, `components/ui/` the button/field/toast/confirm-dialog primitives.
 - `lib/api.ts` — the only network layer: typed `fetch` wrappers against the backend, cookie-session auth, `ApiError` with per-field validation messages.
 - `lib/expense-data.ts` — the money math (shares/exact splits, balances, greedy settlements), computed client-side; the backend stores raw data only. Covered by `test/expense-data.test.ts`.
-- `lib/csv-import.ts` — statement parsing and category guessing; covered by `test/csv-import.test.ts`.
-- `lib/trips-store.tsx`, `lib/auth-store.tsx`, `lib/friends-store.tsx` — React context stores. Trips silently re-fetch every 30s while the tab is visible (and on focus), so shared trips pick up other members' changes.
+- `lib/csv-import.ts` / `lib/csv-export.ts` — statement parsing with category guessing, and ledger/settle-up export; both covered by tests.
+- `lib/trips-store.tsx`, `lib/auth-store.tsx`, `lib/friends-store.tsx`, `lib/theme-store.tsx` — React context stores. Trips apply mutations optimistically and re-fetch while the tab is visible, so shared trips converge even if the event stream drops.
+- `lib/realtime-store.tsx` / `lib/realtime-events.ts` — the `EventSource` connection, presence tracking, and reducer that folds server events into local state. Mutations are tagged with a client id so a client ignores the echo of its own change.
 
 ## Deployment
 
 See [`DEPLOY.md`](./DEPLOY.md) — Dockerfile build (standalone output) for Coolify, with the frontend and API on sibling subdomains of one parent domain so the session cookie stays first-party.
+
+## License
+
+[MIT](./LICENSE)
