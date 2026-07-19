@@ -13,6 +13,7 @@ import { formatMoney, type ChartColor } from '@/lib/expense-data'
 import { useFriends } from '@/lib/friends-store'
 import { useTrips } from '@/lib/trips-store'
 import { CHART_BG, friendColor, PersonAvatar } from '@/components/person-avatar'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { submitKeys } from '@/components/money-input'
 import { TripCard } from '@/components/trip-card'
 import type { TripStatus } from '@/lib/trips-data'
@@ -98,6 +99,7 @@ export function Dashboard({
             />
           </div>
 
+          <ThemeToggle />
           <span
             className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chart-1 text-sm font-semibold text-white"
             title={user.displayName}

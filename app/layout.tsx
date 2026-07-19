@@ -25,6 +25,10 @@ export const metadata: Metadata = {
     "Split trip expenses with friends — a spreadsheet-style ledger with per-person tabs, balances, and a settle-up plan.",
 };
 
+// Runs before first paint so the persisted (or OS) theme is applied to <html>
+// synchronously — no light-mode flash before the ThemeProvider hydrates.
+const themeScript = `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -33,9 +37,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      // The pre-paint script sets the `dark` class, which the server markup
+      // can't know about — silence the resulting className mismatch warning.
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-background text-foreground">
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <Providers>{children}</Providers>
       </body>
     </html>

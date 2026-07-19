@@ -1,36 +1,95 @@
 @import "tailwindcss";
 
+/* Class-based dark mode: the ThemeProvider toggles `.dark` on <html>, so any
+   `dark:` utility (and the token overrides below) key off that class rather
+   than the OS preference. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Raw token values. Components reference these only through the semantic
+   `--color-*` names mapped in `@theme inline`, so a dark palette is just a
+   second set of values under `.dark`. */
+:root {
+  /* Zinc-based neutrals */
+  --background: #fafafa;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --border: #e4e4e7;
+  --input: #d4d4d8;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #3f3f46;
+
+  /* Green-leaning brand — positive balances render in primary */
+  --primary: #15803d;
+  --primary-foreground: #ffffff;
+  --ring: #15803d;
+  --accent: #d1fae5;
+  --accent-foreground: #065f46;
+
+  /* Negative balances and delete affordances */
+  --destructive: #dc2626;
+
+  /* Person colors — each keeps white initials readable (>= 4.5:1) and none
+     collides with primary green or destructive red. Shared across themes:
+     the contrast that matters is white-on-color, independent of page bg. */
+  --chart-1: #0f766e;
+  --chart-2: #2563eb;
+  --chart-3: #c2410c;
+  --chart-4: #7c3aed;
+  --chart-5: #db2777;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #18181b;
+  --card-foreground: #fafafa;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --border: #27272a;
+  --input: #3f3f46;
+  --secondary: #27272a;
+  --secondary-foreground: #e4e4e7;
+
+  /* Brighter green reads as text on the near-black background; the darker
+     foreground keeps button labels legible on the brighter fill. */
+  --primary: #22c55e;
+  --primary-foreground: #052e16;
+  --ring: #22c55e;
+  --accent: #14532d;
+  --accent-foreground: #bbf7d0;
+
+  --destructive: #ef4444;
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 
-  /* Zinc-based neutrals */
-  --color-background: #fafafa;
-  --color-foreground: #09090b;
-  --color-card: #ffffff;
-  --color-card-foreground: #09090b;
-  --color-muted: #f4f4f5;
-  --color-muted-foreground: #71717a;
-  --color-border: #e4e4e7;
-  --color-input: #d4d4d8;
-  --color-secondary: #f4f4f5;
-  --color-secondary-foreground: #3f3f46;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
 
-  /* Green-leaning brand — positive balances render in primary */
-  --color-primary: #15803d;
-  --color-primary-foreground: #ffffff;
-  --color-ring: #15803d;
-  --color-accent: #d1fae5;
-  --color-accent-foreground: #065f46;
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
 
-  /* Negative balances and delete affordances */
-  --color-destructive: #dc2626;
+  --color-destructive: var(--destructive);
 
-  /* Person colors — each keeps white initials readable (>= 4.5:1) and
-     none collides with primary green or destructive red */
-  --color-chart-1: #0f766e;
-  --color-chart-2: #2563eb;
-  --color-chart-3: #c2410c;
-  --color-chart-4: #7c3aed;
-  --color-chart-5: #db2777;
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 }
