@@ -59,6 +59,8 @@ export function Dashboard({
 
   const activity = useActivityFeed()
 
+  const tripCount = `${summaries.length} ${summaries.length === 1 ? 'trip' : 'trips'}`
+
   // Note: balances are summed across trips regardless of currency; with
   // mixed-currency trips this strip is an approximation formatted as USD.
   const totals = useMemo(() => {
@@ -154,7 +156,7 @@ export function Dashboard({
               Welcome back, {user.displayName}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {summaries.length} trips · here&apos;s where your money stands.
+              {`${tripCount} · here's where your money stands.`}
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
