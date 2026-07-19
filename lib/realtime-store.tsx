@@ -42,19 +42,31 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const viewingRef = useRef(new Set<string>())
   const editingRef = useRef(new Map<string, EditingState>())
   const draftTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  // One in-flight presence report per trip: a remount fires enter/leave/enter
+  // back to back, and the server has no ordering guard, so a leave landing
+  // last would delete us from presence until the next heartbeat.
+  const presenceChains = useRef(new Map<string, Promise<void>>())
 
   const sendPresence = useCallback((tripId: string, viewing: boolean, keepalive = false) => {
-    api
-      .reportPresence(
-        tripId,
-        {
-          clientId: getClientId(),
-          viewing,
-          editing: viewing ? (editingRef.current.get(tripId) ?? null) : null,
-        },
-        { keepalive },
-      )
-      .catch(() => {}) // presence is best-effort; the TTL sweep self-heals
+    const previous = presenceChains.current.get(tripId) ?? Promise.resolve()
+    const next = previous.then(() =>
+      api
+        .reportPresence(
+          tripId,
+          {
+            clientId: getClientId(),
+            viewing,
+            editing: viewing ? (editingRef.current.get(tripId) ?? null) : null,
+          },
+          { keepalive },
+        )
+        .catch(() => {}), // presence is best-effort; the TTL sweep self-heals
+    )
+    presenceChains.current.set(tripId, next)
+    // Drop the chain once it drains so trips we have left stop being tracked.
+    void next.then(() => {
+      if (presenceChains.current.get(tripId) === next) presenceChains.current.delete(tripId)
+    })
   }, [])
 
   useEffect(() => {
@@ -71,11 +83,15 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         retryDelay = 1000
         if (everConnected) {
           // The stream was down and events may have been missed; one refetch
-          // heals any gap (no replay), then presence is re-asserted.
+          // heals any gap (no replay). The initial load already fetched, so
+          // this is skipped on the first connect.
           reloadTrips().catch(() => {})
-          for (const tripId of viewingRef.current) sendPresence(tripId, true)
         }
         everConnected = true
+        // Re-assert on every connect, including the first: child effects run
+        // before this one, so a trip we are already viewing reported presence
+        // before the stream existed and may have missed its own snapshot.
+        for (const tripId of viewingRef.current) sendPresence(tripId, true)
       }
       source.onmessage = (msg: MessageEvent<string>) => {
         let event: ServerEvent
