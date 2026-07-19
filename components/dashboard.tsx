@@ -1,13 +1,25 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Link, LogOut, Plus, Search, Table2, UserPlus, X } from 'lucide-react'
+import NextLink from 'next/link'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Link,
+  LogOut,
+  Plus,
+  Search,
+  Table2,
+  UserPlus,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { useErrorToast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
 import { api, ApiError, errorMessage, type ActivityItem } from '@/lib/api'
 import { parseInviteInput } from '@/lib/invites'
+import { tripPath } from '@/lib/routes'
 import { useAuth, useCurrentUser } from '@/lib/auth-store'
 import { formatMoney, type ChartColor } from '@/lib/expense-data'
 import { useFriends } from '@/lib/friends-store'
@@ -17,6 +29,9 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { submitKeys } from '@/components/money-input'
 import { TripCard } from '@/components/trip-card'
 import type { TripStatus } from '@/lib/trips-data'
+
+/** Trips shown per page in the dashboard grid (a 2-column grid → 4 rows). */
+const TRIPS_PER_PAGE = 8
 
 type Filter = 'all' | TripStatus
 
@@ -40,6 +55,7 @@ export function Dashboard({
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [joining, setJoining] = useState(false)
+  const [page, setPage] = useState(1)
 
   const activity = useActivityFeed()
 
@@ -71,6 +87,15 @@ export function Dashboard({
     [summaries],
   )
 
+  // The filter/search handlers reset to page 1; here we only clamp, so a trip
+  // added or removed on the current page can't strand us past the last page.
+  const pageCount = Math.max(1, Math.ceil(visibleTrips.length / TRIPS_PER_PAGE))
+  const safePage = Math.min(page, pageCount)
+  const pagedTrips = visibleTrips.slice(
+    (safePage - 1) * TRIPS_PER_PAGE,
+    safePage * TRIPS_PER_PAGE,
+  )
+
   return (
     <div className="min-h-dvh bg-background">
       {/* Top navigation */}
@@ -92,7 +117,10 @@ export function Dashboard({
             />
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setPage(1)
+              }}
               placeholder="Search trips"
               aria-label="Search trips"
               className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
@@ -182,7 +210,10 @@ export function Dashboard({
                 {FILTERS.map((f) => (
                   <button
                     key={f.id}
-                    onClick={() => setFilter(f.id)}
+                    onClick={() => {
+                      setFilter(f.id)
+                      setPage(1)
+                    }}
                     className={cn(
                       'rounded-full px-3 py-1 text-xs font-medium transition-colors',
                       filter === f.id
@@ -197,7 +228,7 @@ export function Dashboard({
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {visibleTrips.map((trip) => (
+              {pagedTrips.map((trip) => (
                 <TripCard key={trip.id} trip={trip} onOpen={onOpenTrip} />
               ))}
             </div>
@@ -206,6 +237,37 @@ export function Dashboard({
               <p className="mt-8 rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
                 No trips match your search.
               </p>
+            )}
+
+            {pageCount > 1 && (
+              <nav
+                aria-label="Trip pages"
+                className="mt-6 flex items-center justify-between"
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                >
+                  <ChevronLeft className="size-4" aria-hidden />
+                  Previous
+                </Button>
+                <span className="text-xs text-muted-foreground" aria-live="polite">
+                  Page {safePage} of {pageCount}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1"
+                  onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                  disabled={safePage >= pageCount}
+                >
+                  Next
+                  <ChevronRight className="size-4" aria-hidden />
+                </Button>
+              </nav>
             )}
           </section>
 
@@ -228,36 +290,41 @@ export function Dashboard({
                 return (
                   <li
                     key={item.id}
-                    className="flex items-start gap-3 border-b border-border px-3 py-3 last:border-b-0"
+                    className="border-b border-border last:border-b-0"
                   >
-                    <PersonAvatar
-                      person={{
-                        id: item.id,
-                        name: item.actorName,
-                        color: (item.actorColor ?? 1) as ChartColor,
-                      }}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm leading-snug text-foreground">
-                        <span className="font-medium">{item.actorName}</span>{' '}
-                        <span className="text-muted-foreground">{action}</span>
-                        {detail && (
-                          <>
-                            {' '}
-                            <span className="text-foreground">{detail}</span>
-                          </>
-                        )}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {item.tripName}
-                      </p>
-                    </div>
-                    {item.amount != null && (
-                      <span className="shrink-0 font-mono text-sm tabular-nums text-foreground">
-                        {formatMoney(item.amount, currencyByTrip.get(item.tripId))}
-                      </span>
-                    )}
+                    <NextLink
+                      href={tripPath(item.tripId)}
+                      className="flex items-start gap-3 px-3 py-3 transition-colors hover:bg-muted/60 focus:outline-none focus-visible:bg-muted/60"
+                    >
+                      <PersonAvatar
+                        person={{
+                          id: item.id,
+                          name: item.actorName,
+                          color: (item.actorColor ?? 1) as ChartColor,
+                        }}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm leading-snug text-foreground">
+                          <span className="font-medium">{item.actorName}</span>{' '}
+                          <span className="text-muted-foreground">{action}</span>
+                          {detail && (
+                            <>
+                              {' '}
+                              <span className="text-foreground">{detail}</span>
+                            </>
+                          )}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {item.tripName}
+                        </p>
+                      </div>
+                      {item.amount != null && (
+                        <span className="shrink-0 font-mono text-sm tabular-nums text-foreground">
+                          {formatMoney(item.amount, currencyByTrip.get(item.tripId))}
+                        </span>
+                      )}
+                    </NextLink>
                   </li>
                 )
               })}
