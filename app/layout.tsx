@@ -1,39 +1,39 @@
-import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import { Providers } from "@/components/providers";
-import "./globals.css";
+import type { Metadata, Viewport } from 'next'
+import { Geist, Geist_Mono } from 'next/font/google'
+import { Providers } from '@/components/providers'
+import './globals.css'
 
 const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+  variable: '--font-geist-sans',
+  subsets: ['latin'],
+})
 
 const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+  variable: '--font-geist-mono',
+  subsets: ['latin'],
+})
 
 // Lets the bottom tab bar pad itself past the home-indicator area on iOS
 // (env(safe-area-inset-bottom) is 0 without viewport-fit=cover).
 export const viewport: Viewport = {
-  viewportFit: "cover",
-};
+  viewportFit: 'cover',
+}
 
 export const metadata: Metadata = {
-  title: "Splitsheet",
+  title: 'Splitsheet',
   description:
-    "Split trip expenses with friends — a spreadsheet-style ledger with per-person tabs, balances, and a settle-up plan.",
-};
+    'Split trip expenses with friends — a spreadsheet-style ledger with per-person tabs, balances, and a settle-up plan.',
+}
 
 // Runs before first paint so the persisted (or OS) theme is applied to <html>
 // synchronously — no light-mode flash before the ThemeProvider hydrates.
-const themeScript = `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
+const themeScript = `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: {
+  children: React.ReactNode
+}) {
   return (
     <html
       lang="en"
@@ -47,5 +47,5 @@ export default function RootLayout({
         <Providers>{children}</Providers>
       </body>
     </html>
-  );
+  )
 }
