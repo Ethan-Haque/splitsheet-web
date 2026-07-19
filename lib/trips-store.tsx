@@ -298,7 +298,12 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
   const dropTrip = useCallback((tripId: string) => {
     mutationEpoch.current++
     setSummariesState((prev) => (prev ? prev.filter((t) => t.id !== tripId) : prev))
-    setOpenTripRaw((prev) => (prev && prev.id === tripId ? null : prev))
+    if (openTripId.current !== tripId) return
+    // Clearing the trip alone would leave the route rendering its loading
+    // state forever; notFound is what the trip screen shows a stranded
+    // viewer ("deleted, or you were removed"), with a way back.
+    setOpenTripStatus('notFound')
+    setOpenTripRaw(null)
   }, [])
 
   const applyServerEvent = useCallback(
