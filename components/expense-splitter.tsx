@@ -18,6 +18,7 @@ import {
 import { useCurrentUser } from '@/lib/auth-store'
 import { useTripPresence } from '@/lib/realtime-store'
 import { useTrip } from '@/lib/trips-store'
+import { SheetChromeProvider } from '@/lib/sheet-chrome'
 import { type TripView } from '@/lib/routes'
 import { defaultCustomPayment, type Trip } from '@/lib/trips-data'
 import {
@@ -161,122 +162,133 @@ export function ExpenseSplitter({
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-background">
-      <SpreadsheetToolbar
-        tripId={trip.id}
-        data={trip}
-        onRename={actions.rename}
-        onAddExpense={startAdd}
-        onImportFile={handleImportFile}
-        onManagePeople={startManagePeople}
-        onTripSettings={startTripSettings}
-        onBack={onBack}
-      />
+    // Above <main> and above the sheet swap below it, so the sticky chrome's
+    // scroll state survives a tab switch. TripScreen keys this component by
+    // trip.id, so opening a different trip resets it.
+    <SheetChromeProvider>
+      <div className="flex h-dvh flex-col bg-background">
+        <SpreadsheetToolbar
+          tripId={trip.id}
+          data={trip}
+          onRename={actions.rename}
+          onAddExpense={startAdd}
+          onImportFile={handleImportFile}
+          onManagePeople={startManagePeople}
+          onTripSettings={startTripSettings}
+          onBack={onBack}
+        />
 
-      <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        {importState?.stage === 'mapping' ? (
-          <ImportMappingSheet
-            data={trip}
-            header={importState.header}
-            records={importState.records}
-            initial={suggestMapping(importState.header, importState.records)}
-            onContinue={(mapping: ColumnMapping) =>
-              setImportState({
-                stage: 'review',
-                result: parseWithMapping(importState.records, mapping),
-              })
-            }
-            onCancel={() => setImportState(null)}
-          />
-        ) : importState?.stage === 'review' ? (
-          <ImportReviewSheet
-            data={trip}
-            result={importState.result}
-            onConfirm={async (expenses) => {
-              try {
-                await actions.addExpenses(expenses)
-                setImportState(null)
-              } catch (err) {
-                toastError(err)
+        {/* Named for the sheet cross-fade, and named *here* rather than on the
+            sheet inside: a snapshot ignores its ancestors' clipping but honours
+            its own, so this scroll container captures the visible area, where the
+            sheet would capture its whole scroll height and spill over the toolbar
+            and tab bar. Confining the pair to this box is also what stops those
+            two — identical across a switch — from ghosting over themselves. */}
+        <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] [view-transition-name:main-sheet]">
+          {importState?.stage === 'mapping' ? (
+            <ImportMappingSheet
+              data={trip}
+              header={importState.header}
+              records={importState.records}
+              initial={suggestMapping(importState.header, importState.records)}
+              onContinue={(mapping: ColumnMapping) =>
+                setImportState({
+                  stage: 'review',
+                  result: parseWithMapping(importState.records, mapping),
+                })
               }
-            }}
-            onCancel={() => setImportState(null)}
-          />
-        ) : activeView === 'settings' ? (
-          <TripSettingsSheet
-            data={trip}
-            canDelete={
-              trip.people.find((p) => p.userId === user.id)?.role === 'owner'
-            }
-            onSave={actions.update}
-            onDelete={async () => {
-              await actions.deleteTrip()
-              onBack?.() // the route no longer has a trip to show
-            }}
-            onClose={onCloseView}
-          />
-        ) : activeView === 'people' ? (
-          <PeopleSheet
-            tripId={trip.id}
-            data={trip}
-            onAddMember={actions.addMember}
-            onRemoveMember={actions.removeMember}
-            onClose={onCloseView}
-          />
-        ) : activePerson ? (
-          <PersonSheet
-            data={trip}
-            person={activePerson}
-            balances={balances}
-            transfers={transfers}
-            onAddCharge={(c) => run(actions.addCharge(c))}
-            onDeleteCharge={(id) => run(actions.deleteCharge(id))}
-            onRecordSettlement={recordSettlement}
-          />
-        ) : (
-          <OverviewSheet
-            tripId={trip.id}
-            data={trip}
-            balances={balances}
-            transfers={transfers}
-            onRecordSettlement={recordSettlement}
-            onRecordCustomPayment={recordCustomPayment}
-            onEditSettlement={(s) => setSettleDialog({ mode: 'edit', settlement: s })}
-            onDeleteSettlement={(id) => run(actions.deleteSettlement(id))}
-            adding={adding}
-            onAdd={async (e) => {
-              try {
-                await actions.addExpense(e)
-                setAdding(false)
-              } catch (err) {
-                toastError(err)
+              onCancel={() => setImportState(null)}
+            />
+          ) : importState?.stage === 'review' ? (
+            <ImportReviewSheet
+              data={trip}
+              result={importState.result}
+              onConfirm={async (expenses) => {
+                try {
+                  await actions.addExpenses(expenses)
+                  setImportState(null)
+                } catch (err) {
+                  toastError(err)
+                }
+              }}
+              onCancel={() => setImportState(null)}
+            />
+          ) : activeView === 'settings' ? (
+            <TripSettingsSheet
+              data={trip}
+              canDelete={
+                trip.people.find((p) => p.userId === user.id)?.role === 'owner'
               }
-            }}
-            onCancelAdd={() => setAdding(false)}
-            onUpdate={(e) => {
-              const { id, ...body } = e
-              run(actions.updateExpense(id, body))
-            }}
-            onDelete={(id) => void deleteExpense(id)}
+              onSave={actions.update}
+              onDelete={async () => {
+                await actions.deleteTrip()
+                onBack?.() // the route no longer has a trip to show
+              }}
+              onClose={onCloseView}
+            />
+          ) : activeView === 'people' ? (
+            <PeopleSheet
+              tripId={trip.id}
+              data={trip}
+              onAddMember={actions.addMember}
+              onRemoveMember={actions.removeMember}
+              onClose={onCloseView}
+            />
+          ) : activePerson ? (
+            <PersonSheet
+              data={trip}
+              person={activePerson}
+              balances={balances}
+              transfers={transfers}
+              onAddCharge={(c) => run(actions.addCharge(c))}
+              onDeleteCharge={(id) => run(actions.deleteCharge(id))}
+              onRecordSettlement={recordSettlement}
+            />
+          ) : (
+            <OverviewSheet
+              tripId={trip.id}
+              data={trip}
+              balances={balances}
+              transfers={transfers}
+              onRecordSettlement={recordSettlement}
+              onRecordCustomPayment={recordCustomPayment}
+              onEditSettlement={(s) => setSettleDialog({ mode: 'edit', settlement: s })}
+              onDeleteSettlement={(id) => run(actions.deleteSettlement(id))}
+              adding={adding}
+              onAdd={async (e) => {
+                try {
+                  await actions.addExpense(e)
+                  setAdding(false)
+                } catch (err) {
+                  toastError(err)
+                }
+              }}
+              onCancelAdd={() => setAdding(false)}
+              onUpdate={(e) => {
+                const { id, ...body } = e
+                run(actions.updateExpense(id, body))
+              }}
+              onDelete={(id) => void deleteExpense(id)}
+            />
+          )}
+        </main>
+
+        <SheetTabs
+          data={trip}
+          balances={balances}
+          activePersonId={activePersonId}
+          onSelect={selectSheet}
+        />
+
+        {settleDialog && (
+          <SettleUpDialog
+            data={trip}
+            state={settleDialog}
+            onClose={() => setSettleDialog(null)}
+            onSubmit={submitSettlement}
           />
         )}
-      </main>
-
-      <SheetTabs
-        data={trip}
-        balances={balances}
-        activePersonId={activePersonId}
-        onSelect={selectSheet}
-      />
-
-      {settleDialog && (
-        <SettleUpDialog
-          data={trip}
-          state={settleDialog}
-          onClose={() => setSettleDialog(null)}
-          onSubmit={submitSettlement}
-        />
-      )}
-    </div>
+      </div>
+    </SheetChromeProvider>
   )
 }

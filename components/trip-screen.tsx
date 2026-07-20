@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { CenteredNote } from '@/components/centered-note'
@@ -9,6 +9,13 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { parseSheetParam, parseViewParam, tripPath, type TripView } from '@/lib/routes'
 import { useTrips } from '@/lib/trips-store'
 import { settleViewTransition, withViewTransition } from '@/lib/view-transition'
+
+/**
+ * Settling has to happen before the browser paints, or a frame of the new DOM
+ * renders underneath the still-frozen capture and reads as a flash. This
+ * component prerenders, and useLayoutEffect has no server equivalent.
+ */
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 /** Binds a trip route (/trips/[tripId]?sheet=<memberId>&view=<view>) to the workspace. */
 export function TripScreen({ tripId }: { tripId: string }) {
@@ -27,7 +34,7 @@ export function TripScreen({ tripId }: { tripId: string }) {
     return () => setOpenTripId(null)
   }, [tripId, setOpenTripId])
 
-  useEffect(() => {
+  useBeforePaint(() => {
     // The params drive what's on screen, so this is the point where a pending
     // sheet cross-fade has its new DOM to capture.
     settleViewTransition()
@@ -66,31 +73,30 @@ export function TripScreen({ tripId }: { tripId: string }) {
     // replace() keeps high-frequency tab switches out of history: the URL
     // always names the open sheet, and Back returns to the dashboard. Picking
     // a tab also closes whatever view was layered over it.
-    withViewTransition(() =>
-      router.replace(tripPath(tripId, personId), { scroll: false }),
-    )
+    const url = tripPath(tripId, personId)
+    withViewTransition(url, () => router.replace(url, { scroll: false }))
   }
 
   function openView(view: TripView) {
     const url = tripPath(tripId, sheetParam, view)
     if (activeView) {
       // Swapping between views reuses the entry instead of stacking them.
-      withViewTransition(() => router.replace(url, { scroll: false }))
+      withViewTransition(url, () => router.replace(url, { scroll: false }))
     } else {
       pushedViewRef.current = true
-      withViewTransition(() => router.push(url, { scroll: false }))
+      withViewTransition(url, () => router.push(url, { scroll: false }))
     }
   }
 
   function closeView() {
     if (pushedViewRef.current) {
-      withViewTransition(() => router.back()) // back to the sheet underneath
+      // Where back() lands is the history stack's to say, not ours.
+      withViewTransition(null, () => router.back())
     } else {
       // Deep-linked straight into the view: strip the param rather than
       // popping, which would leave the app entirely.
-      withViewTransition(() =>
-        router.replace(tripPath(tripId, sheetParam), { scroll: false }),
-      )
+      const url = tripPath(tripId, sheetParam)
+      withViewTransition(url, () => router.replace(url, { scroll: false }))
     }
   }
 

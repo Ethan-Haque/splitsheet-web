@@ -9,6 +9,14 @@
    `--color-*` names mapped in `@theme inline`, so a dark palette is just a
    second set of values under `.dark`. */
 :root {
+  /* Height the sheet header settles at once it collapses to a bar. The ledger's
+     caption strip sticks directly beneath it, so both must agree on the number
+     or rows scroll through the seam between them. Set outright rather than left
+     to content: the sheets put different things in the bar (Overview three
+     stats, a person sheet a larger balance), and a caption strip parked at one
+     sheet's natural height gaps or clips on the other. */
+  --sheet-bar-h: 3.25rem;
+
   /* Zinc-based neutrals */
   --background: #fafafa;
   --foreground: #09090b;
@@ -94,12 +102,63 @@
   --color-chart-5: var(--chart-5);
 }
 
-/* Sheet switches cross-fade the whole screen rather than snapping. Nothing
-   inside declares a view-transition-name: a named group renders in the top
-   layer, above the toolbar and tab bar, which have no stacking context of their
-   own. Reduced motion is handled in lib/view-transition.ts, which skips the
-   transition entirely. */
+/* Lets the sheet header tween between its card height and the fixed bar height:
+   without it `auto` has nothing to interpolate from and the fold snaps. Purely
+   an enhancement — where it is unsupported the fold still lands correctly, it
+   just arrives in one step. */
+:root {
+  interpolate-size: allow-keywords;
+}
+
+/* Sheet switches cross-fade the sheet rather than snapping. <main> carries a
+   view-transition-name, so it animates as its own pair and leaves `root` holding
+   only the toolbar, tab bar, and background. A named group does render in the
+   top layer, but this one's box is exactly <main>'s and never covers that
+   chrome. Reduced motion is handled in lib/view-transition.ts, which skips the
+   transition entirely.
+
+   `root` has to be timed with it, not left at the UA default: the tab bar marks
+   the active tab, so that half of the screen does change on a switch, and a
+   longer `root` would hold a frozen old tab over the live new one after the
+   sheet had already settled. */
 ::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-new(root),
+::view-transition-old(main-sheet),
+::view-transition-new(main-sheet) {
   animation-duration: 180ms;
+}
+
+/* Both snapshots of that cross-fade are painted at once, so anything
+   translucent shows *both* sheets' rows through it. The ledger body doing that
+   is the effect; the sticky chrome doing it is not, because a bar that holds
+   still reads as a frame, and content swimming inside a frame reads as a
+   glitch rather than as motion. Held opaque across both captures the two bars
+   are identical, so the bar stops moving and only its captions cross-fade.
+
+   The attribute comes from lib/view-transition.ts, which sets it around the
+   whole transition — it is absent without View Transitions or under reduced
+   motion, where that module skips the transition and none of this applies.
+
+   Suppressing the transition matters as much as the colour: these elements
+   tween background-color over 200ms, so otherwise the old capture catches a
+   half-finished tween and the restore fades back in after the cross-fade has
+   already ended.
+
+   Below sm: this is inert either way — the strip is display:none and the
+   header is never data-compact, so neither has any alpha to remove. */
+html[data-view-transition] [data-vt-opaque] {
+  transition: none;
+  backdrop-filter: none; /* nothing left to sample under an opaque fill */
+}
+
+html[data-view-transition] [data-vt-opaque='header'] {
+  background-color: var(--card);
+}
+
+html[data-view-transition] [data-vt-opaque='captions'] {
+  background-color: var(--muted);
+}
+
+html[data-view-transition] [data-vt-opaque='captions'][data-stuck] {
+  background-color: var(--card);
 }

@@ -65,7 +65,16 @@ export function PersonSheet({
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
       <SheetHeader
-        leading={<PersonAvatar person={person} size="lg" />}
+        leading={
+          <PersonAvatar
+            person={person}
+            size="lg"
+            // Shrinks into the collapsed bar instead of being dropped from it:
+            // whose ledger this is stays on screen the whole way down, and the
+            // title beside it never jumps sideways to fill a vacated slot.
+            className="transition-[width,height,font-size] duration-200 sm:group-data-compact/header:size-7 sm:group-data-compact/header:text-xs motion-reduce:transition-none"
+          />
+        }
         title={person.name}
         subtitle={`Personal ledger — the same trip entries, showing only ${person.name}'s share.`}
       >
@@ -75,7 +84,10 @@ export function PersonSheet({
           <BalanceAmount
             amount={net}
             currency={data.currencyCode}
-            className="block text-xl font-semibold"
+            // Steps down in the collapsed bar: at text-xl this row is taller
+            // than --sheet-bar-h and the balance clips against it. Tweened, so
+            // it eases with the fold rather than snapping partway through it.
+            className="block text-xl font-semibold transition-[font-size] duration-200 sm:group-data-compact/header:text-base motion-reduce:transition-none"
           />
           <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
             {DIRECTION_CAPTION[balanceDirection(net)]}
