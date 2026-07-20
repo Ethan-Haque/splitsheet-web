@@ -52,7 +52,11 @@ export function SpreadsheetToolbar({
 
   return (
     <header className="overflow-hidden border-b border-border bg-card [scrollbar-gutter:stable]">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      {/* Stacked below sm. The action group is shrink-0 and costs more than a
+          phone is wide, so on one row the trip name — the only flexible child —
+          absorbs the whole deficit and truncates to nothing. Giving the name its
+          own row buys it the full width; the buttons already fit on theirs. */}
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           {onBack ? (
             <button
@@ -87,7 +91,10 @@ export function SpreadsheetToolbar({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-4">
+        {/* justify-between below sm so presence anchors the left of its own row
+            and the buttons spread across the rest; gap-4 only once the row has
+            to share its width with the trip name again. */}
+        <div className="flex shrink-0 items-center justify-between gap-1.5 sm:justify-end sm:gap-4">
           <PresenceAvatars tripId={tripId} data={data} />
           {/* Total lives in the overview footer on phones */}
           <div className="hidden text-right sm:block">
