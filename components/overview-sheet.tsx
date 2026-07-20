@@ -16,6 +16,7 @@ import {
   type Transfer,
   type TripData,
 } from '@/lib/expense-data'
+import { categoryBreakdown } from '@/lib/insights'
 import { useEditingByExpense, useRealtime } from '@/lib/realtime-store'
 import type { Viewer } from '@/lib/realtime-events'
 import { Button } from '@/components/ui/button'
@@ -76,9 +77,14 @@ export function OverviewSheet({
   const { reportEditing } = useRealtime()
   const editingByExpense = useEditingByExpense(tripId)
   const total = tripTotal(data)
-  const perPerson = data.people.length
-    ? round2(total / data.people.length)
-    : 0
+  // The toolbar already carries the trip total, the entry count and the head
+  // count, so the header answers what it cannot: how much of this is still
+  // outstanding, and where the money went. Creditors only — summing every
+  // balance is always zero, and summing debtors is the same figure negated.
+  const unsettled = round2(
+    Object.values(balances).reduce((sum, b) => sum + Math.max(b, 0), 0),
+  )
+  const topCategory = categoryBreakdown(data)[0]?.category
 
   // Announce which row this user has open; cleared on close or unmount.
   // Keystrokes then stream through onDraftChange below.
@@ -95,9 +101,9 @@ export function OverviewSheet({
         title="Overview"
         subtitle="Every shared expense for the trip, split between the tagged travelers."
       >
-        <Stat label="Total spent" value={formatMoney(total, data.currencyCode)} />
-        <Stat label="Per person" value={formatMoney(perPerson, data.currencyCode)} />
-        <Stat label="Entries" value={String(data.expenses.length)} />
+        <Stat label="Unsettled" value={formatMoney(unsettled, data.currencyCode)} />
+        <Stat label="Transfers" value={String(transfers.length)} />
+        <Stat label="Top category" value={topCategory ?? '—'} />
       </SheetHeader>
 
       {/* Ledger */}
