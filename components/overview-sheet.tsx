@@ -434,6 +434,7 @@ function ExpenseRow({
 
   return (
     <div
+      data-expense-id={e.id}
       className={cn(
         'group border-b border-border text-sm transition-colors last:border-b-0 hover:bg-muted/40',
         editorPerson && cn('ring-1 ring-inset', CHART_RING[editorPerson.color]),

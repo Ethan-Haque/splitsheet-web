@@ -200,6 +200,7 @@ function PersonExpenseRow({
 
   return (
     <div
+      data-expense-id={e.id}
       className={cn(
         'border-b border-border text-sm last:border-b-0',
         !involved && !iPaid && 'opacity-45',

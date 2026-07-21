@@ -19,6 +19,7 @@ import { useCurrentUser } from '@/lib/auth-store'
 import { useTripPresence } from '@/lib/realtime-store'
 import { useTrip } from '@/lib/trips-store'
 import { SheetChromeProvider } from '@/lib/sheet-chrome'
+import { useLedgerAnchor } from '@/lib/use-ledger-anchor'
 import { type TripView } from '@/lib/routes'
 import { defaultCustomPayment, type Trip } from '@/lib/trips-data'
 import {
@@ -76,7 +77,15 @@ export function ExpenseSplitter({
     [trip, balances],
   )
 
+  // Changes on any sheet/view swap, so the anchor knows a switch happened.
+  const viewKey =
+    importState?.stage ??
+    activeView ??
+    (activePersonId ? `p:${activePersonId}` : 'overview')
+  const { mainRef, capture } = useLedgerAnchor(viewKey)
+
   function selectSheet(personId: string | null) {
+    capture() // pin the reading row before the DOM swaps
     onSelectSheet(personId)
     if (personId !== null) {
       setAdding(false)
@@ -184,7 +193,10 @@ export function ExpenseSplitter({
             sheet would capture its whole scroll height and spill over the toolbar
             and tab bar. Confining the pair to this box is also what stops those
             two — identical across a switch — from ghosting over themselves. */}
-        <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] [view-transition-name:main-sheet]">
+        <main
+          ref={mainRef}
+          className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] [view-transition-name:main-sheet]"
+        >
           {importState?.stage === 'mapping' ? (
             <ImportMappingSheet
               data={trip}
