@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, Paperclip, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   CATEGORIES,
@@ -14,8 +14,10 @@ import {
   type SplitMode,
   type TripData,
 } from '@/lib/expense-data'
+import { api, assetUrl } from '@/lib/api'
 import { MoneyInput, submitKeys } from '@/components/money-input'
 import { CHART_BG, PersonAvatar } from '@/components/person-avatar'
+import { useErrorToast } from '@/components/ui/toast'
 import { COL } from '@/components/ledger'
 
 const DEFAULT_CATEGORY: Category = 'Food'
@@ -118,12 +120,14 @@ function evenParts(total: number, n: number): string[] {
 
 /** Inline expense form row: adds a new expense, or edits `initial` if given. */
 export function ExpenseFormRow({
+  tripId,
   data,
   initial,
   onSave,
   onCancel,
   onDraftChange,
 }: {
+  tripId: string
   data: TripData
   initial?: Expense
   onSave: (e: Expense) => void
@@ -158,6 +162,23 @@ export function ExpenseFormRow({
         )
       : {},
   )
+  const [receiptUrl, setReceiptUrl] = useState<string | null>(initial?.receiptUrl ?? null)
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const toastError = useErrorToast()
+
+  async function pickReceipt(file: File | undefined) {
+    if (!file) return
+    setUploading(true)
+    try {
+      const { url } = await api.uploadReceipt(tripId, file)
+      setReceiptUrl(url)
+    } catch (err) {
+      toastError(err)
+    } finally {
+      setUploading(false)
+    }
+  }
 
   const amountNum = Number.parseFloat(amount)
   const split = buildSplit(splitUi, participants, splitValues, amountNum)
@@ -217,6 +238,7 @@ export function ExpenseFormRow({
       participants,
       splitMode: split.splitMode,
       splits: split.splits,
+      receiptUrl,
     }
     closeThen(() => onSave(expense))
   }
@@ -525,6 +547,52 @@ export function ExpenseFormRow({
                   adds up to {formatMoney(amountNum, data.currencyCode)}
                 </span>
               )}
+            </div>
+
+            {/* Receipt photo */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                Receipt
+              </span>
+              {receiptUrl ? (
+                <span className="inline-flex items-center gap-2 rounded-md border border-input bg-card p-1 pr-2">
+                  {/* A user-uploaded image of unknown dimensions — a plain img. */}
+                  <img
+                    src={assetUrl(receiptUrl)}
+                    alt="Receipt preview"
+                    className="size-8 rounded object-cover"
+                  />
+                  <span className="text-xs text-muted-foreground">Attached</span>
+                  <button
+                    type="button"
+                    onClick={() => setReceiptUrl(null)}
+                    aria-label="Remove receipt"
+                    className="text-muted-foreground transition-colors hover:text-destructive"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-input px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                >
+                  <Paperclip className="size-3.5" aria-hidden />
+                  {uploading ? 'Uploading…' : 'Add photo'}
+                </button>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  void pickReceipt(e.target.files?.[0])
+                  e.target.value = '' // let the same file re-trigger onChange
+                }}
+              />
             </div>
           </div>
         </div>

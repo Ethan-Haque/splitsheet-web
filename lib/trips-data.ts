@@ -1,6 +1,7 @@
 import {
   computeBalances,
   round2,
+  type Category,
   type Person,
   type Transfer,
   type TripData,
@@ -17,6 +18,10 @@ export type Trip = TripData & {
   /** Tailwind gradient classes for the dashboard card cover. */
   cover: string
   status: TripStatus
+  /** Overall spending target in the trip currency; null/absent = no budget. */
+  budget?: number | null
+  /** Optional per-category caps; only present categories are capped. */
+  categoryBudgets?: Partial<Record<Category, number>>
   /** Server timestamp, echoed back as ?since= when polling for changes. */
   updatedAt: string
 }
@@ -33,6 +38,8 @@ export type TripSummary = {
   status: TripStatus
   currency: string
   currencyCode: string
+  /** Overall spending target, surfaced for the dashboard meter; null = none. */
+  budget?: number | null
   updatedAt: string
   people: Person[]
   /** Sum of all expenses. */

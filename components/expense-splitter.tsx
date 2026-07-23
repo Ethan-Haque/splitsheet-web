@@ -262,6 +262,10 @@ export function ExpenseSplitter({
               data={trip}
               balances={balances}
               transfers={transfers}
+              budget={trip.budget}
+              categoryBudgets={trip.categoryBudgets}
+              startDate={trip.startDate}
+              endDate={trip.endDate}
               onRecordSettlement={recordSettlement}
               onRecordCustomPayment={recordCustomPayment}
               onEditSettlement={(s) => setSettleDialog({ mode: 'edit', settlement: s })}

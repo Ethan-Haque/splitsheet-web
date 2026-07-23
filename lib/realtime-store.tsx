@@ -12,6 +12,7 @@ import {
 import { api, eventsUrl } from '@/lib/api'
 import { getClientId } from '@/lib/client-id'
 import { useCurrentUser } from '@/lib/auth-store'
+import { useComments } from '@/lib/comments-store'
 import { useTrips } from '@/lib/trips-store'
 import type { EditingState, ServerEvent, Viewer } from '@/lib/realtime-events'
 
@@ -35,6 +36,7 @@ const RealtimeContext = createContext<RealtimeContextValue | null>(null)
 
 export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const { applyServerEvent, reloadTrips } = useTrips()
+  const { applyCommentEvent } = useComments()
   const userId = useCurrentUser().id
   const [viewersByTrip, setViewersByTrip] = useState<Record<string, Viewer[]>>({})
 
@@ -106,6 +108,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           return
         }
         if (event.origin === getClientId()) return // our own change, already applied
+        if (event.type === 'comment:upsert' || event.type === 'comment:delete') {
+          // Comments live in their own store, outside trip/money state.
+          applyCommentEvent(event)
+          return
+        }
         applyServerEvent(event, userId)
         if (
           event.type === 'trip:delete' ||
@@ -135,7 +142,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       if (retryTimer) clearTimeout(retryTimer)
       source?.close()
     }
-  }, [applyServerEvent, reloadTrips, sendPresence, userId])
+  }, [applyServerEvent, applyCommentEvent, reloadTrips, sendPresence, userId])
 
   // Stable callbacks: useTripPresence hangs mount/unmount effects off these,
   // so they must not be recreated when a presence snapshot arrives.

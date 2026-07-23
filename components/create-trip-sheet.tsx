@@ -47,6 +47,7 @@ export function CreateTripSheet({
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(today)
   const [currencyCode, setCurrencyCode] = useState('USD')
+  const [budget, setBudget] = useState('')
   const [friendIds, setFriendIds] = useState<string[]>([])
   const [others, setOthers] = useState<OtherMember[]>([])
   const [saving, setSaving] = useState(false)
@@ -78,6 +79,7 @@ export function CreateTripSheet({
     setError(null)
     setFields({})
     try {
+      const parsedBudget = Number.parseFloat(budget)
       const trip = await createTrip({
         name: trimmedName,
         location: location.trim() || undefined,
@@ -85,6 +87,10 @@ export function CreateTripSheet({
         // The form never submits a range that ends before it starts.
         endDate: endDate < startDate ? startDate : endDate,
         currencyCode,
+        budget:
+          Number.isFinite(parsedBudget) && parsedBudget > 0
+            ? Math.round(parsedBudget * 100) / 100
+            : undefined,
         memberUserIds: friendIds.length > 0 ? friendIds : undefined,
         ghostMembers:
           others.length > 0 ? others.map((o) => ({ name: o.name })) : undefined,
@@ -198,6 +204,17 @@ export function CreateTripSheet({
               </select>
             </Field>
           </div>
+
+          <Field label="Budget (optional)" error={fields.budget}>
+            <input
+              inputMode="decimal"
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+              placeholder="0.00"
+              aria-label="Budget"
+              className={INPUT_CLASS}
+            />
+          </Field>
 
           <Field
             as="div"

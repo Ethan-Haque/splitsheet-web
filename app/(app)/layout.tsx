@@ -5,6 +5,7 @@ import { CenteredNote } from '@/components/centered-note'
 import { LegacyImportPrompt } from '@/components/legacy-import-prompt'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth-store'
+import { CommentsProvider } from '@/lib/comments-store'
 import { FriendsProvider } from '@/lib/friends-store'
 import { RealtimeProvider } from '@/lib/realtime-store'
 import { TripsProvider, useTrips } from '@/lib/trips-store'
@@ -23,13 +24,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <TripsProvider>
       {/* Inside TripsProvider: the realtime store applies server events to
-          trip state, and needs the signed-in user from the auth gate above. */}
-      <RealtimeProvider>
-        <FriendsProvider>
-          <TripsGate>{children}</TripsGate>
-          <LegacyImportPrompt />
-        </FriendsProvider>
-      </RealtimeProvider>
+          trip state, and needs the signed-in user from the auth gate above.
+          CommentsProvider wraps it so the realtime store can forward comment
+          events into the (money-model-independent) comment threads. */}
+      <CommentsProvider>
+        <RealtimeProvider>
+          <FriendsProvider>
+            <TripsGate>{children}</TripsGate>
+            <LegacyImportPrompt />
+          </FriendsProvider>
+        </RealtimeProvider>
+      </CommentsProvider>
     </TripsProvider>
   )
 }

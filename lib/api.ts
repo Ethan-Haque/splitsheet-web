@@ -1,5 +1,7 @@
 import type {
+  Category,
   ChartColor,
+  Comment,
   DirectCharge,
   Expense,
   Person,
@@ -14,6 +16,11 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 /** The SSE stream carrying realtime events for all the user's trips. */
 export function eventsUrl(): string {
   return `${API_URL}/api/events?clientId=${encodeURIComponent(getClientId())}`
+}
+
+/** Absolute URL for a server asset path (e.g. an uploaded receipt), for <img>. */
+export function assetUrl(path: string): string {
+  return path.startsWith('http') ? path : `${API_URL}${path}`
 }
 
 /** A non-2xx response, carrying the backend's `{ error, fields }` payload. */
@@ -41,7 +48,7 @@ export type Friend = { id: string; email: string; displayName: string }
 
 async function request<T>(
   path: string,
-  init: { method?: string; json?: unknown; keepalive?: boolean } = {},
+  init: { method?: string; json?: unknown; form?: FormData; keepalive?: boolean } = {},
 ): Promise<T> {
   let res: Response
   try {
@@ -52,9 +59,16 @@ async function request<T>(
         // Tags the mutation so the realtime stream can mark this client as
         // the origin; it then drops the echo of its own change.
         'X-Client-Id': getClientId(),
+        // FormData sets its own multipart Content-Type (with boundary), so it
+        // is left unset here.
         ...(init.json !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+      body:
+        init.form !== undefined
+          ? init.form
+          : init.json !== undefined
+            ? JSON.stringify(init.json)
+            : undefined,
       keepalive: init.keepalive,
     })
   } catch {
@@ -96,6 +110,10 @@ export type NewTrip = {
   status?: TripStatus
   cover?: string
   currencyCode?: string
+  /** Overall spending target in the trip currency. */
+  budget?: number | null
+  /** Optional per-category caps. */
+  categoryBudgets?: Partial<Record<Category, number>>
   ghostMembers?: { name: string; color?: number }[]
   /** Friends of the creator, added as account-linked members. */
   memberUserIds?: string[]
@@ -127,7 +145,15 @@ export type InvitePreview = {
 export type TripPatch = Partial<
   Pick<
     Trip,
-    'name' | 'location' | 'startDate' | 'endDate' | 'status' | 'cover' | 'currencyCode'
+    | 'name'
+    | 'location'
+    | 'startDate'
+    | 'endDate'
+    | 'status'
+    | 'cover'
+    | 'currencyCode'
+    | 'budget'
+    | 'categoryBudgets'
   >
 >
 export type ExpensePatch = Partial<NewExpense>
@@ -209,6 +235,16 @@ export const api = {
   acceptInvite: (code: string) =>
     request<Trip>(`/api/invites/${encodeURIComponent(code)}/accept`, { method: 'POST' }),
 
+  /** Uploads a receipt image; returns its path to store on an expense. */
+  uploadReceipt: (tripId: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<{ url: string }>(`/api/trips/${tripId}/receipts`, {
+      method: 'POST',
+      form,
+    })
+  },
+
   addExpense: (tripId: string, body: NewExpense) =>
     request<Expense>(`/api/trips/${tripId}/expenses`, { method: 'POST', json: body }),
   addExpenses: (tripId: string, body: NewExpense[]) =>
@@ -230,6 +266,19 @@ export const api = {
     }),
   deleteCharge: (tripId: string, chargeId: string) =>
     request<void>(`/api/trips/${tripId}/charges/${chargeId}`, { method: 'DELETE' }),
+
+  /** Per-expense comment counts for a trip, to seed the ledger badges. */
+  listCommentCounts: (tripId: string) =>
+    request<{ counts: Record<string, number> }>(`/api/trips/${tripId}/comments/counts`),
+  listComments: (tripId: string, expenseId: string) =>
+    request<Comment[]>(`/api/trips/${tripId}/expenses/${expenseId}/comments`),
+  addComment: (tripId: string, expenseId: string, body: string) =>
+    request<Comment>(`/api/trips/${tripId}/expenses/${expenseId}/comments`, {
+      method: 'POST',
+      json: { body },
+    }),
+  deleteComment: (tripId: string, commentId: string) =>
+    request<void>(`/api/trips/${tripId}/comments/${commentId}`, { method: 'DELETE' }),
 
   reportPresence: (tripId: string, body: PresenceReport, opts: { keepalive?: boolean } = {}) =>
     request<void>(`/api/trips/${tripId}/presence`, {

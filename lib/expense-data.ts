@@ -30,6 +30,27 @@ export type Expense = {
   splitMode: SplitMode
   /** Per-member share weights ('shares') or dollars ('exact'); absent for 'equal'. */
   splits?: Record<string, number>
+  /** Path to an uploaded receipt image (relative to the API origin); null clears it. */
+  receiptUrl?: string | null
+}
+
+/**
+ * A comment on an expense. Deliberately separate from the money model — it
+ * carries no amount and never enters balance or settlement math. Author
+ * identity is denormalized so a thread still renders after the author leaves.
+ */
+export type Comment = {
+  id: string
+  expenseId: string
+  /** Author's trip-member id; null if they were later removed from the trip. */
+  authorMemberId: string | null
+  /** Author's account id; null if the account was deleted. Drives the
+      own-comment delete affordance. */
+  authorUserId: string | null
+  authorName: string
+  authorColor: ChartColor
+  body: string
+  createdAt: string
 }
 
 /** A direct, person-to-person charge: `from` owes `to` the amount. */

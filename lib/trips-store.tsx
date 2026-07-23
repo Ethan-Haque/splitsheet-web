@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
+import type { Category, DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
 import { COVER_GRADIENTS, type Trip, type TripSummary } from '@/lib/trips-data'
 import type { ServerEvent } from '@/lib/realtime-events'
 import {
@@ -40,6 +40,10 @@ export type NewTripInput = {
   startDate?: string
   endDate?: string
   currencyCode?: string
+  /** Overall spending target in the trip currency. */
+  budget?: number | null
+  /** Optional per-category caps. */
+  categoryBudgets?: Partial<Record<Category, number>>
   /** Friends to add as account-linked members. */
   memberUserIds?: string[]
   /** Companions without accounts, added by name. */
@@ -48,8 +52,9 @@ export type NewTripInput = {
 
 /** Request bodies for creates: the client-generated id stays behind. */
 function expenseBody(e: Expense): NewExpense {
-  const { date, description, category, paidBy, amount, participants, splitMode, splits } = e
-  return { date, description, category, paidBy, amount, participants, splitMode, splits }
+  const { date, description, category, paidBy, amount, participants, splitMode, splits, receiptUrl } =
+    e
+  return { date, description, category, paidBy, amount, participants, splitMode, splits, receiptUrl }
 }
 
 function chargeBody(c: DirectCharge): NewCharge {

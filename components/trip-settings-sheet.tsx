@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Check, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { TripPatch } from '@/lib/api'
+import { CATEGORIES, type Category } from '@/lib/expense-data'
 import {
   COVER_GRADIENTS,
   CURRENCIES,
@@ -20,6 +21,33 @@ const STATUS_OPTIONS: { value: TripStatus; label: string; hint: string }[] = [
   { value: 'active', label: 'Active', hint: 'Trip is underway or still being split' },
   { value: 'settled', label: 'Settled', hint: 'Everyone is squared up' },
 ]
+
+/** Budget amounts round-trip through the form as strings, keyed by category. */
+type CategoryDraft = Partial<Record<Category, string>>
+
+function toCategoryDraft(caps?: Partial<Record<Category, number>>): CategoryDraft {
+  const draft: CategoryDraft = {}
+  for (const c of CATEGORIES) {
+    const v = caps?.[c]
+    if (v && v > 0) draft[c] = String(v)
+  }
+  return draft
+}
+
+/** Positive money parse rounded to cents, else null for empty/invalid input. */
+function parseAmount(s: string): number | null {
+  const n = Number.parseFloat(s)
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null
+}
+
+function toCategoryBudgets(draft: CategoryDraft): Partial<Record<Category, number>> {
+  const out: Partial<Record<Category, number>> = {}
+  for (const c of CATEGORIES) {
+    const n = parseAmount(draft[c] ?? '')
+    if (n !== null) out[c] = n
+  }
+  return out
+}
 
 export function TripSettingsSheet({
   data,
@@ -41,9 +69,20 @@ export function TripSettingsSheet({
   const [status, setStatus] = useState<TripStatus>(data.status)
   const [cover, setCover] = useState(data.cover)
   const [currencyCode, setCurrencyCode] = useState(data.currencyCode)
+  const [budget, setBudget] = useState(data.budget ? String(data.budget) : '')
+  const [categoryDraft, setCategoryDraft] = useState<CategoryDraft>(() =>
+    toCategoryDraft(data.categoryBudgets),
+  )
   const [busy, setBusy] = useState(false)
   const confirm = useConfirm()
   const toastError = useErrorToast()
+
+  const parsedBudget = parseAmount(budget)
+  const parsedCategories = toCategoryBudgets(categoryDraft)
+  const budgetDirty =
+    (parsedBudget ?? null) !== (data.budget ?? null) ||
+    JSON.stringify(parsedCategories) !==
+      JSON.stringify(toCategoryBudgets(toCategoryDraft(data.categoryBudgets)))
 
   const dirty =
     location !== data.location ||
@@ -51,14 +90,24 @@ export function TripSettingsSheet({
     endDate !== data.endDate ||
     status !== data.status ||
     cover !== data.cover ||
-    currencyCode !== data.currencyCode
+    currencyCode !== data.currencyCode ||
+    budgetDirty
   const datesValid = Boolean(startDate) && Boolean(endDate) && startDate <= endDate
 
   async function save() {
     if (!dirty || !datesValid || busy) return
     setBusy(true)
     try {
-      await onSave({ location, startDate, endDate, status, cover, currencyCode })
+      await onSave({
+        location,
+        startDate,
+        endDate,
+        status,
+        cover,
+        currencyCode,
+        budget: parsedBudget,
+        categoryBudgets: parsedCategories,
+      })
       onClose()
     } catch (err) {
       toastError(err)
@@ -178,6 +227,54 @@ export function TripSettingsSheet({
         <p className="mt-2 text-xs text-muted-foreground">
           Status drives the filters on your dashboard.
         </p>
+      </div>
+
+      {/* Budget */}
+      <div className="mt-4 rounded-lg border border-border bg-card p-4">
+        <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          Budget
+        </h3>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Optional spending targets in {currencyCode}. Progress shows on the
+          Overview. Leave blank to clear.
+        </p>
+        <label className="mt-3 flex max-w-xs flex-col gap-1 text-xs text-muted-foreground">
+          Overall budget
+          <div className={cn('flex items-center gap-1', fieldClass)}>
+            <span className="text-muted-foreground">{data.currency}</span>
+            <input
+              inputMode="decimal"
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+              placeholder="0.00"
+              aria-label="Overall budget"
+              className="w-full bg-transparent text-foreground outline-none"
+            />
+          </div>
+        </label>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {CATEGORIES.map((c) => (
+            <label
+              key={c}
+              className="flex flex-col gap-1 text-xs text-muted-foreground"
+            >
+              {c}
+              <div className={cn('flex items-center gap-1', fieldClass)}>
+                <span className="text-muted-foreground">{data.currency}</span>
+                <input
+                  inputMode="decimal"
+                  value={categoryDraft[c] ?? ''}
+                  onChange={(e) =>
+                    setCategoryDraft((prev) => ({ ...prev, [c]: e.target.value }))
+                  }
+                  placeholder="0.00"
+                  aria-label={`${c} budget`}
+                  className="w-full bg-transparent text-foreground outline-none"
+                />
+              </div>
+            </label>
+          ))}
+        </div>
       </div>
 
       {/* Cover */}

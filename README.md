@@ -25,6 +25,8 @@ Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailw
 - **Expenses** split equally, by share weights, by percent, or by exact amounts — cent allocation uses largest-remainder rounding so every ledger shows the same numbers.
 - **Balances & settle-up**: net balance per person and a greedy minimal-transfer plan; suggested transfers can be recorded as actual payments.
 - **Direct charges** (person-to-person IOUs) outside shared expenses.
+- **Budgets**: an overall trip target and optional per-category caps, with progress bars, a remaining/over figure, and an on-track / ahead-of-pace / over-budget read against the trip dates.
+- **Receipts**: attach a photo to any expense — thumbnail in the ledger, full-size lightbox on click.
 - **CSV import**: parse a card-statement export, auto-guess categories, review and deduplicate before adding.
 - **Friends & invites**: befriend by email, add friends straight onto trips, or mint a `/join/<code>` link — including claim links that hand a ghost member's history to a new account.
 - **Realtime**: a server-sent event stream pushes other members' edits into the open trip and shows who else is viewing it, so two people editing the same ledger see each other's changes without reloading.

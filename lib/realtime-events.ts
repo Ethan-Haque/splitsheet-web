@@ -1,4 +1,4 @@
-import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
+import type { Comment, DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
 import type { Trip } from '@/lib/trips-data'
 
 /**
@@ -36,6 +36,14 @@ export type ServerEvent =
   | { type: 'charge:delete'; tripId: string; origin: string | null; chargeId: string }
   | { type: 'settlement:upsert'; tripId: string; origin: string | null; settlement: Settlement }
   | { type: 'settlement:delete'; tripId: string; origin: string | null; settlementId: string }
+  | { type: 'comment:upsert'; tripId: string; origin: string | null; comment: Comment }
+  | {
+      type: 'comment:delete'
+      tripId: string
+      origin: string | null
+      expenseId: string
+      commentId: string
+    }
   | { type: 'member:upsert'; tripId: string; origin: string | null; person: Person }
   | {
       type: 'member:delete'

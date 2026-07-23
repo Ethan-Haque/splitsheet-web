@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { ArrowRight, HandCoins, Pencil, Plus } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowRight, HandCoins, MessageSquare, Pencil, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
@@ -16,15 +16,32 @@ import {
   type Transfer,
   type TripData,
 } from '@/lib/expense-data'
+import type { Category } from '@/lib/expense-data'
 import { categoryBreakdown } from '@/lib/insights'
 import { useEditingByExpense, useRealtime } from '@/lib/realtime-store'
 import type { Viewer } from '@/lib/realtime-events'
+import { useCurrentUser } from '@/lib/auth-store'
+import { useCommentCounts } from '@/lib/comments-store'
+import { CommentThread } from '@/components/comment-thread'
 import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
 import { CHART_BG, CHART_RING, PersonAvatar } from '@/components/person-avatar'
 import { viewerPerson } from '@/components/presence-avatars'
 import { ExpenseFormRow } from '@/components/add-expense-row'
+import { LedgerFilterBar } from '@/components/ledger-filter-bar'
+import {
+  DEFAULT_SORT,
+  EMPTY_FILTER,
+  filterExpenses,
+  isActiveFilter,
+  sortExpenses,
+  type LedgerFilter,
+  type LedgerSort,
+} from '@/lib/ledger-filter'
 import { TripInsights } from '@/components/trip-insights'
+import { BudgetProgress } from '@/components/budget-progress'
+import { Lightbox } from '@/components/ui/lightbox'
+import { assetUrl } from '@/lib/api'
 import {
   COL,
   LEDGER_ROW,
@@ -49,6 +66,10 @@ export function OverviewSheet({
   data,
   balances,
   transfers,
+  budget,
+  categoryBudgets,
+  startDate,
+  endDate,
   adding,
   onAdd,
   onCancelAdd,
@@ -63,6 +84,12 @@ export function OverviewSheet({
   data: TripData
   balances: Record<string, number>
   transfers: Transfer[]
+  /** Overall trip budget; drives the budget card when set. */
+  budget?: number | null
+  categoryBudgets?: Partial<Record<Category, number>>
+  /** Trip dates, for the budget pace chip. */
+  startDate: string
+  endDate: string
   adding: boolean
   onAdd: (e: Expense) => void
   onCancelAdd: () => void
@@ -74,9 +101,27 @@ export function OverviewSheet({
   onDeleteSettlement: (id: string) => void
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [filter, setFilter] = useState<LedgerFilter>(EMPTY_FILTER)
+  const [sort, setSort] = useState<LedgerSort>(DEFAULT_SORT)
   const { reportEditing } = useRealtime()
   const editingByExpense = useEditingByExpense(tripId)
+  const currentUserId = useCurrentUser().id
+  const commentCounts = useCommentCounts(tripId)
+  const iAmOwner =
+    data.people.find((p) => p.userId === currentUserId)?.role === 'owner'
   const total = tripTotal(data)
+
+  // A view over the ledger only: balances, budget, insights and the settle-up
+  // plan below always read the full `data`, never this filtered subset.
+  const filtering = isActiveFilter(filter)
+  const visible = useMemo(
+    () => sortExpenses(filterExpenses(data.expenses, filter), sort),
+    [data.expenses, filter, sort],
+  )
+  const visibleTotal = useMemo(
+    () => round2(visible.reduce((sum, e) => sum + e.amount, 0)),
+    [visible],
+  )
   // The toolbar already carries the trip total, the entry count and the head
   // count, so the header answers what it cannot: how much of this is still
   // outstanding, and where the money went. Creditors only — summing every
@@ -107,6 +152,17 @@ export function OverviewSheet({
       </SheetHeader>
 
       {/* Ledger */}
+      {data.expenses.length > 0 && (
+        <LedgerFilterBar
+          people={data.people}
+          filter={filter}
+          onFilterChange={setFilter}
+          sort={sort}
+          onSortChange={setSort}
+          shown={visible.length}
+          total={data.expenses.length}
+        />
+      )}
       <LedgerCard>
         <LedgerHeaderRow>
           <span className={COL.date}>Date</span>
@@ -120,6 +176,7 @@ export function OverviewSheet({
 
         {adding && (
           <ExpenseFormRow
+            tripId={tripId}
             data={data}
             onSave={onAdd}
             onCancel={onCancelAdd}
@@ -140,10 +197,24 @@ export function OverviewSheet({
           </p>
         )}
 
-        {data.expenses.map((e) =>
+        {data.expenses.length > 0 && visible.length === 0 && !adding && (
+          <div className="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-muted-foreground">
+            No expenses match these filters.
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setFilter(EMPTY_FILTER)}
+            >
+              Clear filters
+            </Button>
+          </div>
+        )}
+
+        {visible.map((e) =>
           e.id === editingId ? (
             <ExpenseFormRow
               key={e.id}
+              tripId={tripId}
               data={data}
               initial={e}
               onSave={(updated) => {
@@ -158,9 +229,13 @@ export function OverviewSheet({
           ) : (
             <ExpenseRow
               key={e.id}
+              tripId={tripId}
               data={data}
               expense={e}
               editor={editingByExpense.get(e.id)?.[0]}
+              commentCount={commentCounts[e.id] ?? 0}
+              currentUserId={currentUserId}
+              canModerate={iAmOwner}
               onEdit={() => setEditingId(e.id)}
               onDelete={onDelete}
             />
@@ -168,8 +243,14 @@ export function OverviewSheet({
         )}
 
         <LedgerFooterRow>
-          <span className="flex-1 font-semibold text-foreground">
-            Total spent
+          <span className="flex flex-1 flex-col">
+            <span className="font-semibold text-foreground">Total spent</span>
+            {filtering && (
+              <span className="text-[11px] font-normal text-muted-foreground">
+                {visible.length} of {data.expenses.length} shown ·{' '}
+                {formatMoney(visibleTotal, data.currencyCode)}
+              </span>
+            )}
           </span>
           <span
             className={cn(
@@ -211,6 +292,20 @@ export function OverviewSheet({
           )
         })}
       </div>
+
+      {/* Budget */}
+      {(budget || (categoryBudgets && Object.keys(categoryBudgets).length > 0)) && (
+        <>
+          <SheetHeading title="Budget" className="mt-8" />
+          <BudgetProgress
+            data={data}
+            budget={budget}
+            categoryBudgets={categoryBudgets}
+            startDate={startDate}
+            endDate={endDate}
+          />
+        </>
+      )}
 
       {/* Insights */}
       {data.expenses.length > 0 && (
@@ -403,19 +498,30 @@ function RemoteDraftRow({ data, viewer }: { data: TripData; viewer: Viewer }) {
 }
 
 function ExpenseRow({
+  tripId,
   data,
   expense: e,
   editor,
+  commentCount,
+  currentUserId,
+  canModerate,
   onEdit,
   onDelete,
 }: {
+  tripId: string
   data: TripData
   expense: Expense
   /** Someone else editing this row right now; their drafts render live. */
   editor?: Viewer
+  commentCount: number
+  currentUserId: string
+  /** The trip owner may delete anyone's comment. */
+  canModerate: boolean
   onEdit: () => void
   onDelete: (id: string) => void
 }) {
+  const [zoom, setZoom] = useState(false)
+  const [showComments, setShowComments] = useState(false)
   const payer = personById(data, e.paidBy)
   const editorPerson = editor ? viewerPerson(data, editor) : null
   const drafts = editor?.editing?.drafts ?? {}
@@ -432,6 +538,45 @@ function ExpenseRow({
     .filter(Boolean)
     .join(', ')
 
+  const receiptThumb = e.receiptUrl ? (
+    <button
+      type="button"
+      onClick={() => setZoom(true)}
+      aria-label={`View receipt for ${e.description}`}
+      className="shrink-0 rounded transition hover:opacity-80"
+    >
+      {/* A user-uploaded image of unknown dimensions — a plain img. */}
+      <img
+        src={assetUrl(e.receiptUrl)}
+        alt=""
+        className="size-6 rounded object-cover ring-1 ring-border"
+      />
+    </button>
+  ) : null
+
+  const commentToggle = (
+    <button
+      type="button"
+      onClick={() => setShowComments((v) => !v)}
+      aria-label={commentCount > 0 ? `Comments (${commentCount})` : `Comment on ${e.description}`}
+      aria-expanded={showComments}
+      className={cn(
+        'flex h-6 shrink-0 items-center gap-1 rounded-md px-1 text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 max-sm:h-8',
+        // Kept visible when a thread exists or is open; otherwise reveals with
+        // the row's other actions on hover.
+        commentCount > 0 || showComments
+          ? 'opacity-100'
+          : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+        showComments && 'bg-muted text-foreground',
+      )}
+    >
+      <MessageSquare className="size-3.5 max-sm:size-4" aria-hidden />
+      {commentCount > 0 && (
+        <span className="text-[11px] font-medium tabular-nums">{commentCount}</span>
+      )}
+    </button>
+  )
+
   return (
     <div
       data-expense-id={e.id}
@@ -446,6 +591,8 @@ function ExpenseRow({
           <span className="flex-1 truncate font-medium text-foreground">
             {description}
           </span>
+          {receiptThumb}
+          {commentToggle}
           {editorPerson && <EditingChip person={editorPerson} />}
           <span className="font-mono tabular-nums text-foreground">
             {amountText}
@@ -474,6 +621,8 @@ function ExpenseRow({
           <span className="truncate font-medium text-foreground">
             {description}
           </span>
+          {receiptThumb}
+          {commentToggle}
           {editorPerson && <EditingChip person={editorPerson} />}
         </span>
         <span className={cn(COL.payer, 'flex items-center gap-1.5')}>
@@ -510,6 +659,23 @@ function ExpenseRow({
           />
         </span>
       </div>
+
+      {showComments && (
+        <CommentThread
+          tripId={tripId}
+          expenseId={e.id}
+          currentUserId={currentUserId}
+          canModerate={canModerate}
+        />
+      )}
+
+      {zoom && e.receiptUrl && (
+        <Lightbox
+          src={assetUrl(e.receiptUrl)}
+          alt={`Receipt for ${e.description}`}
+          onClose={() => setZoom(false)}
+        />
+      )}
     </div>
   )
 }
