@@ -7,7 +7,7 @@ import { formatMoney } from '@/lib/expense-data'
 import { formatRange, type TripStatus, type TripSummary } from '@/lib/trips-data'
 import { PersonAvatar } from '@/components/person-avatar'
 
-const STATUS_LABEL: Record<TripStatus, string> = {
+export const STATUS_LABEL: Record<TripStatus, string> = {
   active: 'Active',
   upcoming: 'Upcoming',
   settled: 'Settled',
@@ -15,7 +15,7 @@ const STATUS_LABEL: Record<TripStatus, string> = {
 
 /* Dot color per status; the pill itself stays solid white so the label
    is readable over every cover gradient. */
-const STATUS_DOT: Record<TripStatus, string> = {
+export const STATUS_DOT: Record<TripStatus, string> = {
   active: 'bg-primary',
   upcoming: 'bg-chart-2',
   settled: 'bg-zinc-400',

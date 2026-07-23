@@ -1,11 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { api, ApiError, errorMessage, type InvitePreview } from '@/lib/api'
 import { useAuth } from '@/lib/auth-store'
 import { tripPath } from '@/lib/routes'
 import { AuthScreen } from '@/components/auth-screen'
+import { CenteredNote } from '@/components/centered-note'
+import { InviteAppTease } from '@/components/invite-app-tease'
+import { InvitePreviewCard } from '@/components/invite-preview-card'
 import { Button, buttonVariants } from '@/components/ui/button'
 
 /** Landing page for a shared invite link (/join/[code]).
@@ -24,10 +27,8 @@ function JoinGate({ code }: { code: string }) {
   const { status } = useAuth()
   const [preview, setPreview] = useState<PreviewState>({ name: 'loading' })
   const [joinError, setJoinError] = useState<string | null>(null)
+  const [joining, setJoining] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  // Accepting is idempotent server-side, but the guard avoids duplicate
-  // requests from StrictMode double-effects or auth status flaps.
-  const accepted = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -49,10 +50,10 @@ function JoinGate({ code }: { code: string }) {
     }
   }, [code, attempt])
 
-  useEffect(() => {
-    if (status !== 'signedIn' || preview.name !== 'ready') return
-    if (accepted.current) return
-    accepted.current = true
+  function join() {
+    if (joining) return
+    setJoining(true)
+    setJoinError(null)
     api
       .acceptInvite(code)
       .then((trip) => {
@@ -61,31 +62,30 @@ function JoinGate({ code }: { code: string }) {
         window.location.replace(tripPath(trip.id))
       })
       .catch((err) => {
+        setJoining(false)
         if (err instanceof ApiError && err.status === 404) {
           setPreview({ name: 'invalid' })
         } else {
           setJoinError(errorMessage(err))
         }
       })
-  }, [status, preview, code])
+  }
 
   if (preview.name === 'invalid') {
     return (
-      <Centered>
-        <p className="text-sm text-muted-foreground">
-          This invite link isn&apos;t valid — it may have expired.
-        </p>
+      <CenteredNote>
+        <p>This invite link isn&apos;t valid — it may have expired.</p>
         <Link href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
           Go to Splitsheet
         </Link>
-      </Centered>
+      </CenteredNote>
     )
   }
 
   if (preview.name === 'error') {
     return (
-      <Centered>
-        <p className="text-sm text-muted-foreground">{preview.message}</p>
+      <CenteredNote>
+        <p>{preview.message}</p>
         <Button
           variant="outline"
           size="sm"
@@ -96,65 +96,62 @@ function JoinGate({ code }: { code: string }) {
         >
           Retry
         </Button>
-      </Centered>
+      </CenteredNote>
     )
   }
 
   if (preview.name === 'loading' || status === 'loading') {
-    return (
-      <Centered>
-        <p className="text-sm text-muted-foreground">Checking your invite…</p>
-      </Centered>
-    )
+    return <CenteredNote>Checking your invite…</CenteredNote>
   }
 
-  const { tripName } = preview.preview
+  const card = (
+    <>
+      <p className="mb-2 text-center text-sm text-muted-foreground">
+        You&apos;ve been invited to
+      </p>
+      <InvitePreviewCard preview={preview.preview} />
+    </>
+  )
+  const tease = <InviteAppTease members={preview.preview.members} />
 
+  // Signing in re-renders this component signed-in, landing on the confirm
+  // step below — so the Join button stays the only path that accepts.
   if (status === 'signedOut') {
     return (
       <AuthScreen
         defaultMode="register"
-        banner={
-          <p className="mb-4 rounded-lg border border-border bg-card px-4 py-3 text-center text-sm text-foreground">
-            You&apos;ve been invited to join{' '}
-            <span className="font-semibold">{tripName}</span>. Sign in or create
-            an account to accept.
-          </p>
-        }
+        banner={<div className="mb-4">{card}</div>}
+        aside={tease}
       />
     )
   }
 
-  if (joinError) {
-    return (
-      <Centered>
-        <p className="text-sm text-destructive">{joinError}</p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            accepted.current = false
-            setJoinError(null)
-            setAttempt((a) => a + 1)
-          }}
-        >
-          Retry
-        </Button>
-      </Centered>
-    )
-  }
-
+  // Same shell as AuthScreen's, so flipping to signed-in mid-page keeps the
+  // card and the tease where they were.
   return (
-    <Centered>
-      <p className="text-sm text-muted-foreground">Joining {tripName}…</p>
-    </Centered>
-  )
-}
+    <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-8">
+      <div className="w-full max-w-sm lg:grid lg:max-w-4xl lg:grid-cols-2 lg:items-center lg:gap-12">
+        <div className="mx-auto w-full max-w-sm">
+          {card}
 
-function Centered({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background px-4 text-center">
-      {children}
+          {joinError && (
+            <p role="alert" className="mt-4 text-center text-sm text-destructive">
+              {joinError}
+            </p>
+          )}
+
+          <Button onClick={join} disabled={joining} className="mt-4 w-full">
+            {joining ? 'Joining…' : 'Join trip'}
+          </Button>
+          <p className="mt-3 text-center text-sm">
+            <Link href="/" className="text-muted-foreground hover:underline">
+              Not now
+            </Link>
+          </p>
+        </div>
+
+        <div className="mx-auto mt-10 w-full max-w-sm lg:mt-0">{tease}</div>
+      </div>
     </div>
   )
 }

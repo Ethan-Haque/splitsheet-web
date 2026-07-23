@@ -1,4 +1,10 @@
-import type { DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
+import type {
+  ChartColor,
+  DirectCharge,
+  Expense,
+  Person,
+  Settlement,
+} from '@/lib/expense-data'
 import type { Trip, TripStatus, TripSummary } from '@/lib/trips-data'
 import type { EditingState } from '@/lib/realtime-events'
 import { getClientId } from '@/lib/client-id'
@@ -97,8 +103,27 @@ export type NewTrip = {
 /** Either a ghost by name or a linked member by (friend) user id. */
 export type NewMember = { name: string; color?: number } | { userId: string; color?: number }
 export type InviteCode = { code: string; expiresAt: string | null }
-/** Public invite-link preview: enough to greet the invitee, nothing more. */
-export type InvitePreview = { tripName: string; expiresAt: string | null }
+/**
+ * Public invite-link preview: enough to show the invitee what they're joining.
+ * The server withholds the trip id, every amount, and all emails and account
+ * ids, and reduces names to a given name (or a masked address).
+ */
+export type InvitePreview = {
+  tripName: string
+  location: string
+  startDate: string
+  endDate: string
+  status: TripStatus
+  /** Tailwind gradient classes, same as `Trip['cover']`. */
+  cover: string
+  memberCount: number
+  /** At most five, for the avatar row. */
+  members: { name: string; color: ChartColor }[]
+  invitedBy: string
+  /** Placeholder member this link claims, if any. */
+  claimName: string | null
+  expiresAt: string | null
+}
 export type TripPatch = Partial<
   Pick<
     Trip,
