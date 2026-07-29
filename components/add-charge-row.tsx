@@ -88,7 +88,7 @@ export function AddChargeRow({
         className="w-20 max-sm:flex-1"
       />
       <div className="flex items-center justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onCancel} className="gap-1">
+        <Button variant="ghost" size="sm" onClick={onCancel} aria-label="Cancel" className="gap-1">
           <X className="size-4" aria-hidden />
         </Button>
         <Button size="sm" onClick={submit} disabled={!valid} className="gap-1">

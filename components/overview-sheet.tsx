@@ -1,17 +1,17 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, HandCoins, MessageSquare, Pencil, Plus } from 'lucide-react'
+import { ArrowRight, HandCoins, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
+  DIRECTION_CAPTION,
   formatDate,
   formatMoney,
   personById,
   round2,
   tripTotal,
   type Expense,
-  type Person,
   type Settlement,
   type Transfer,
   type TripData,
@@ -19,15 +19,13 @@ import {
 import type { Category } from '@/lib/expense-data'
 import { categoryBreakdown } from '@/lib/insights'
 import { useEditingByExpense, useRealtime } from '@/lib/realtime-store'
-import type { Viewer } from '@/lib/realtime-events'
 import { useCurrentUser } from '@/lib/auth-store'
 import { useCommentCounts } from '@/lib/comments-store'
-import { CommentThread } from '@/components/comment-thread'
 import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
-import { CHART_BG, CHART_RING, PersonAvatar } from '@/components/person-avatar'
-import { viewerPerson } from '@/components/presence-avatars'
+import { PersonAvatar } from '@/components/person-avatar'
 import { ExpenseFormRow } from '@/components/add-expense-row'
+import { ExpenseRow, RemoteDraftRow } from '@/components/expense-row'
 import { LedgerFilterBar } from '@/components/ledger-filter-bar'
 import {
   DEFAULT_SORT,
@@ -40,12 +38,10 @@ import {
 } from '@/lib/ledger-filter'
 import { TripInsights } from '@/components/trip-insights'
 import { BudgetProgress } from '@/components/budget-progress'
-import { Lightbox } from '@/components/ui/lightbox'
-import { assetUrl } from '@/lib/api'
 import {
   COL,
-  LEDGER_ROW,
-  LEDGER_ROW_STACKED,
+  Caption,
+  Cell,
   LedgerCard,
   LedgerFooterRow,
   LedgerHeaderRow,
@@ -54,12 +50,6 @@ import {
   SheetHeader,
   Stat,
 } from '@/components/ledger'
-
-const DIRECTION_CAPTION = {
-  up: 'gets back',
-  down: 'owes',
-  even: 'settled up',
-} as const
 
 export function OverviewSheet({
   tripId,
@@ -151,7 +141,6 @@ export function OverviewSheet({
         <Stat label="Top category" value={topCategory ?? '—'} />
       </SheetHeader>
 
-      {/* Ledger */}
       {data.expenses.length > 0 && (
         <LedgerFilterBar
           people={data.people}
@@ -163,15 +152,15 @@ export function OverviewSheet({
           total={data.expenses.length}
         />
       )}
-      <LedgerCard>
+      <LedgerCard label="Expenses">
         <LedgerHeaderRow>
-          <span className={COL.date}>Date</span>
-          <span className="flex-1">Description</span>
-          <span className={COL.payer}>Paid by</span>
-          <span className={COL.mid}>Category</span>
-          <span className={COL.wide}>Split</span>
-          <span className={COL.money}>Amount</span>
-          <span className={COL.actions} />
+          <Caption className={COL.date}>Date</Caption>
+          <Caption className="flex-1">Description</Caption>
+          <Caption className={COL.payer}>Paid by</Caption>
+          <Caption className={COL.mid}>Category</Caption>
+          <Caption className={COL.wide}>Split</Caption>
+          <Caption className={COL.money}>Amount</Caption>
+          <Caption className={COL.actions} />
         </LedgerHeaderRow>
 
         {adding && (
@@ -243,7 +232,7 @@ export function OverviewSheet({
         )}
 
         <LedgerFooterRow>
-          <span className="flex flex-1 flex-col">
+          <Cell className="flex flex-1 flex-col">
             <span className="font-semibold text-foreground">Total spent</span>
             {filtering && (
               <span className="text-[11px] font-normal text-muted-foreground">
@@ -251,20 +240,19 @@ export function OverviewSheet({
                 {formatMoney(visibleTotal, data.currencyCode)}
               </span>
             )}
-          </span>
-          <span
+          </Cell>
+          <Cell
             className={cn(
               COL.money,
               'font-mono text-base font-semibold tabular-nums text-foreground',
             )}
           >
             {formatMoney(total, data.currencyCode)}
-          </span>
-          <span className={COL.actions} />
+          </Cell>
+          <Cell className={COL.actions} />
         </LedgerFooterRow>
       </LedgerCard>
 
-      {/* Balances */}
       <SheetHeading title="Balances" className="mt-8" />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {data.people.map((p) => {
@@ -293,7 +281,6 @@ export function OverviewSheet({
         })}
       </div>
 
-      {/* Budget */}
       {(budget || (categoryBudgets && Object.keys(categoryBudgets).length > 0)) && (
         <>
           <SheetHeading title="Budget" className="mt-8" />
@@ -307,7 +294,6 @@ export function OverviewSheet({
         </>
       )}
 
-      {/* Insights */}
       {data.expenses.length > 0 && (
         <>
           <SheetHeading title="Insights" className="mt-8" />
@@ -315,7 +301,6 @@ export function OverviewSheet({
         </>
       )}
 
-      {/* Settlement plan */}
       <div className="mt-8 flex items-start justify-between gap-2">
         <SheetHeading title="Settle up" />
         <Button
@@ -377,7 +362,6 @@ export function OverviewSheet({
         )}
       </LedgerCard>
 
-      {/* Recorded payments */}
       {data.settlements.length > 0 && (
         <>
           <SheetHeading
@@ -436,246 +420,6 @@ export function OverviewSheet({
         Balances include equal splits from this sheet, person-to-person charges
         from the individual tabs, and recorded settle-up payments.
       </p>
-    </div>
-  )
-}
-
-/** Formats a live amount draft, falling back to the raw text mid-keystroke. */
-function draftMoney(draft: string, currency: string): string {
-  const n = Number.parseFloat(draft)
-  return Number.isNaN(n) ? draft || '…' : formatMoney(n, currency)
-}
-
-/** "✎ Alice" pill in the editor's member color. */
-function EditingChip({ person }: { person: Person }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium text-white',
-        CHART_BG[person.color],
-      )}
-    >
-      <Pencil className="size-2.5" aria-hidden />
-      {person.name}
-    </span>
-  )
-}
-
-/**
- * Another member's not-yet-saved expense, rendered live from their presence
- * drafts. Read-only; it becomes a real row when they hit Add.
- */
-function RemoteDraftRow({ data, viewer }: { data: TripData; viewer: Viewer }) {
-  const person = viewerPerson(data, viewer)
-  const drafts = viewer.editing?.drafts ?? {}
-  return (
-    <div
-      className={cn(
-        'flex items-center gap-3 border-b border-border px-3 py-2.5 text-sm ring-1 ring-inset last:border-b-0 sm:px-4',
-        CHART_RING[person.color],
-      )}
-    >
-      <span className={cn(COL.date, 'hidden font-mono text-xs text-muted-foreground sm:block')}>
-        {drafts.date ? formatDate(drafts.date) : ''}
-      </span>
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className={cn('truncate', drafts.description ? 'text-foreground' : 'italic text-muted-foreground')}>
-          {drafts.description || 'New expense…'}
-        </span>
-        <EditingChip person={person} />
-      </span>
-      {drafts.paidBy && (
-        <span className="hidden truncate text-xs text-muted-foreground md:inline">
-          Paid {drafts.paidBy}
-        </span>
-      )}
-      <span className={cn(COL.money, 'font-mono tabular-nums text-muted-foreground')}>
-        {drafts.amount !== undefined ? draftMoney(drafts.amount, data.currencyCode) : ''}
-      </span>
-      <span className={COL.actions} />
-    </div>
-  )
-}
-
-function ExpenseRow({
-  tripId,
-  data,
-  expense: e,
-  editor,
-  commentCount,
-  currentUserId,
-  canModerate,
-  onEdit,
-  onDelete,
-}: {
-  tripId: string
-  data: TripData
-  expense: Expense
-  /** Someone else editing this row right now; their drafts render live. */
-  editor?: Viewer
-  commentCount: number
-  currentUserId: string
-  /** The trip owner may delete anyone's comment. */
-  canModerate: boolean
-  onEdit: () => void
-  onDelete: (id: string) => void
-}) {
-  const [zoom, setZoom] = useState(false)
-  const [showComments, setShowComments] = useState(false)
-  const payer = personById(data, e.paidBy)
-  const editorPerson = editor ? viewerPerson(data, editor) : null
-  const drafts = editor?.editing?.drafts ?? {}
-  const description = drafts.description?.trim() ? drafts.description : e.description
-  const date = drafts.date || e.date
-  const category = drafts.category ?? e.category
-  const payerName = drafts.paidBy ?? payer?.name
-  const amountText =
-    drafts.amount !== undefined
-      ? draftMoney(drafts.amount, data.currencyCode)
-      : formatMoney(e.amount, data.currencyCode)
-  const participantNames = e.participants
-    .map((id) => personById(data, id)?.name)
-    .filter(Boolean)
-    .join(', ')
-
-  const receiptThumb = e.receiptUrl ? (
-    <button
-      type="button"
-      onClick={() => setZoom(true)}
-      aria-label={`View receipt for ${e.description}`}
-      className="shrink-0 rounded transition hover:opacity-80"
-    >
-      {/* A user-uploaded image of unknown dimensions — a plain img. */}
-      <img
-        src={assetUrl(e.receiptUrl)}
-        alt=""
-        className="size-6 rounded object-cover ring-1 ring-border"
-      />
-    </button>
-  ) : null
-
-  const commentToggle = (
-    <button
-      type="button"
-      onClick={() => setShowComments((v) => !v)}
-      aria-label={commentCount > 0 ? `Comments (${commentCount})` : `Comment on ${e.description}`}
-      aria-expanded={showComments}
-      className={cn(
-        'flex h-6 shrink-0 items-center gap-1 rounded-md px-1 text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 max-sm:h-8',
-        // Kept visible when a thread exists or is open; otherwise reveals with
-        // the row's other actions on hover.
-        commentCount > 0 || showComments
-          ? 'opacity-100'
-          : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
-        showComments && 'bg-muted text-foreground',
-      )}
-    >
-      <MessageSquare className="size-3.5 max-sm:size-4" aria-hidden />
-      {commentCount > 0 && (
-        <span className="text-[11px] font-medium tabular-nums">{commentCount}</span>
-      )}
-    </button>
-  )
-
-  return (
-    <div
-      data-expense-id={e.id}
-      className={cn(
-        'group border-b border-border text-sm transition-colors last:border-b-0 hover:bg-muted/40',
-        editorPerson && cn('ring-1 ring-inset', CHART_RING[editorPerson.color]),
-      )}
-    >
-      {/* Stacked two-line row on phones */}
-      <div className={LEDGER_ROW_STACKED}>
-        <div className="flex items-center gap-3">
-          <span className="flex-1 truncate font-medium text-foreground">
-            {description}
-          </span>
-          {receiptThumb}
-          {commentToggle}
-          {editorPerson && <EditingChip person={editorPerson} />}
-          <span className="font-mono tabular-nums text-foreground">
-            {amountText}
-          </span>
-          <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
-          <RowDeleteButton
-            label={`Delete ${e.description}`}
-            onClick={() => onDelete(e.id)}
-          />
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="font-mono">{formatDate(date)}</span>
-          <span aria-hidden>·</span>
-          <span className="truncate">{payerName}</span>
-          <span aria-hidden>·</span>
-          <span>{category}</span>
-        </div>
-      </div>
-
-      {/* Single-line column row on sm+ */}
-      <div className={LEDGER_ROW}>
-        <span className={cn(COL.date, 'font-mono text-xs text-muted-foreground')}>
-          {formatDate(date)}
-        </span>
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="truncate font-medium text-foreground">
-            {description}
-          </span>
-          {receiptThumb}
-          {commentToggle}
-          {editorPerson && <EditingChip person={editorPerson} />}
-        </span>
-        <span className={cn(COL.payer, 'flex items-center gap-1.5')}>
-          {payer && !drafts.paidBy && <PersonAvatar person={payer} size="sm" />}
-          <span className="hidden truncate text-xs text-muted-foreground lg:inline">
-            {payerName}
-          </span>
-        </span>
-        <span className={COL.mid}>
-          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">
-            {category}
-          </span>
-        </span>
-        <span className={cn(COL.wide, 'lg:flex lg:-space-x-1')}>
-          <span className="sr-only">Split between {participantNames}</span>
-          {data.people.map((p) => (
-            <PersonAvatar
-              key={p.id}
-              person={p}
-              size="sm"
-              faded={!e.participants.includes(p.id)}
-              className="ring-2 ring-card"
-            />
-          ))}
-        </span>
-        <span className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
-          {amountText}
-        </span>
-        <span className={cn(COL.actions, 'flex items-center justify-end gap-1')}>
-          <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
-          <RowDeleteButton
-            label={`Delete ${e.description}`}
-            onClick={() => onDelete(e.id)}
-          />
-        </span>
-      </div>
-
-      {showComments && (
-        <CommentThread
-          tripId={tripId}
-          expenseId={e.id}
-          currentUserId={currentUserId}
-          canModerate={canModerate}
-        />
-      )}
-
-      {zoom && e.receiptUrl && (
-        <Lightbox
-          src={assetUrl(e.receiptUrl)}
-          alt={`Receipt for ${e.description}`}
-          onClose={() => setZoom(false)}
-        />
-      )}
     </div>
   )
 }

@@ -32,7 +32,8 @@ type CommentsContextValue = {
   ensureThread: (tripId: string, expenseId: string) => void
   add: (tripId: string, expenseId: string, body: string) => Promise<void>
   remove: (tripId: string, expenseId: string, commentId: string) => Promise<void>
-  /** Applies a realtime comment event from another client (idempotent-ish). */
+  /** Applies a realtime comment event from another client. Idempotent: a
+      redelivered event is dropped rather than counted twice. */
   applyCommentEvent: (event: CommentEvent) => void
 }
 
@@ -50,6 +51,14 @@ export function CommentsProvider({ children }: { children: React.ReactNode }) {
   // Guards so a re-render or a second opener never double-fetches.
   const countTrips = useRef(new Set<string>())
   const threadExpenses = useRef(new Set<string>())
+
+  // Realtime events the badge counts have already absorbed, keyed by kind and
+  // comment id. The stream can redeliver, and a count is the one piece of state
+  // here that a replay would corrupt silently: the thread list dedupes by id on
+  // its own, but `counts` is a running total with nothing to check against.
+  // Comments are only ever created or deleted, never edited, so the id settles
+  // an event completely.
+  const appliedEvents = useRef(new Set<string>())
 
   const bumpCount = useCallback((expenseId: string, delta: number) => {
     setCounts((prev) => ({ ...prev, [expenseId]: Math.max(0, (prev[expenseId] ?? 0) + delta) }))
@@ -122,6 +131,13 @@ export function CommentsProvider({ children }: { children: React.ReactNode }) {
 
   const applyCommentEvent = useCallback(
     (event: CommentEvent) => {
+      const key =
+        event.type === 'comment:upsert'
+          ? `upsert:${event.comment.id}`
+          : `delete:${event.commentId}`
+      if (appliedEvents.current.has(key)) return
+      appliedEvents.current.add(key)
+
       if (event.type === 'comment:upsert') {
         const { comment } = event
         bumpCount(comment.expenseId, 1)

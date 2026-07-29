@@ -12,7 +12,13 @@ import {
 } from '@/lib/expense-data'
 import { Button } from '@/components/ui/button'
 import { AddChargeRow } from '@/components/add-charge-row'
-import { COL, LedgerCard, RowDeleteButton } from '@/components/ledger'
+import {
+  COL,
+  LEDGER_ROW,
+  LEDGER_ROW_STACKED,
+  LedgerCard,
+  RowDeleteButton,
+} from '@/components/ledger'
 
 /** The person-to-person charges section of a person sheet. */
 export function PersonCharges({
@@ -98,8 +104,7 @@ export function PersonCharges({
               key={c.id}
               className="group border-b border-border text-sm last:border-b-0"
             >
-              {/* Stacked two-line row on phones */}
-              <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
+              <div className={LEDGER_ROW_STACKED}>
                 <div className="flex items-center gap-3">
                   <span className="flex-1 truncate font-medium text-foreground">
                     {c.description}
@@ -113,8 +118,7 @@ export function PersonCharges({
                 {direction}
               </div>
 
-              {/* Single-line row on sm+ */}
-              <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
+              <div className={LEDGER_ROW}>
                 <span className="flex-1 truncate font-medium text-foreground">
                   {c.description}
                 </span>

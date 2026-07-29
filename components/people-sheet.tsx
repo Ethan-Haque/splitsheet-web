@@ -165,7 +165,6 @@ export function PeopleSheet({
         })}
       </LedgerCard>
 
-      {/* Add people */}
       <div className="mt-6 rounded-lg border border-border bg-card p-4">
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Add people
@@ -207,7 +206,6 @@ export function PeopleSheet({
         </div>
       </div>
 
-      {/* Share trip */}
       <div className="mt-4 rounded-lg border border-border bg-card p-4">
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Share this trip

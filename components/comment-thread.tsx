@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import { Send, Trash2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import { useExpenseComments } from '@/lib/comments-store'
 import { useErrorToast } from '@/components/ui/toast'
+import { IconButton } from '@/components/ui/icon-button'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { PersonAvatar } from '@/components/person-avatar'
@@ -70,8 +70,11 @@ export function CommentThread({
   }
 
   return (
-    <div className="border-t border-border bg-muted/30 px-3 py-3 sm:px-4">
-      <div className="flex flex-col gap-3">
+    // A detail row under the expense it belongs to: the ledger is an ARIA
+    // table, so an unfolded thread has to be a row there rather than loose
+    // content between rows.
+    <div role="row" className="border-t border-border bg-muted/30 px-3 py-3 sm:px-4">
+      <div role="cell" className="flex flex-col gap-3">
         {comments === undefined ? (
           <p className="text-xs text-muted-foreground">Loading comments…</p>
         ) : comments.length === 0 ? (
@@ -101,17 +104,13 @@ export function CommentThread({
                   </p>
                 </div>
                 {deletable && (
-                  <button
-                    type="button"
+                  <IconButton
+                    icon={Trash2}
+                    label="Delete comment"
+                    tone="destructive"
+                    reveal
                     onClick={() => onDelete(c.id)}
-                    aria-label="Delete comment"
-                    className={cn(
-                      'flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity',
-                      'opacity-0 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100',
-                    )}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                  </button>
+                  />
                 )}
               </div>
             )

@@ -2,12 +2,13 @@
 
 import { Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { IconButton } from '@/components/ui/icon-button'
 import { useSheetChrome } from '@/lib/sheet-chrome'
 import { useScrolledPast, useStuckAgainstTop } from '@/lib/use-scrolled-past'
 
 /**
  * Scroll offsets that fold SheetHeader into its bar. The gap between them has
- * to clear the height the fold removes — see `useScrolledPast` for why a single
+ * to clear the height the fold removes. See `useScrolledPast` for why a single
  * threshold cannot hold.
  */
 const HEADER_COLLAPSE_AT = 120
@@ -15,7 +16,7 @@ const HEADER_EXPAND_AT = 40
 
 /**
  * Shared column slots for the ledger tables. Both sheets must render the same
- * slots in the same order — that is what keeps every column boundary in the
+ * slots in the same order. That is what keeps every column boundary in the
  * same place, so switching tabs never reflows the rows the user is reading.
  */
 export const COL = {
@@ -43,15 +44,27 @@ export const LEDGER_ROW = 'hidden min-h-11 items-center gap-3 px-3 py-2.5 sm:fle
 export const LEDGER_ROW_STACKED =
   'flex min-h-17.5 flex-col justify-center gap-0.5 px-3 py-2.5 sm:hidden'
 
+/**
+ * Pass `label` on the cards that really are tables: the ones with a
+ * LedgerHeaderRow naming their columns. That opts the card into ARIA table
+ * semantics, so the column a value sits under is announced with it instead of
+ * the rows reading as one long run of text. The cards used as plain stacks
+ * (settlements, members, the import preview) leave it off and stay generic
+ * divs, which is what they are.
+ */
 export function LedgerCard({
   className,
+  label,
   children,
 }: {
   className?: string
+  label?: string
   children: React.ReactNode
 }) {
   return (
     <div
+      role={label ? 'table' : undefined}
+      aria-label={label}
       className={cn(
         // overflow-x-clip, not overflow-hidden: hidden would make this a scroll
         // container and freeze the sticky header row against the card. Rounding
@@ -75,15 +88,17 @@ export function LedgerHeaderRow({ children }: { children: React.ReactNode }) {
   return (
     <>
       {/* Pinned to LedgerCard's top edge (what its `relative` is for), outside
-          the sticky wrapper — a sentinel within it rides along and never crosses.
-          It takes the card's [&>*:first-child]:rounded-t-lg, which is fine: the
-          caption strip below carries its own rounding. */}
+          the sticky wrapper, since a sentinel within it rides along and never
+          crosses. It takes the card's [&>*:first-child]:rounded-t-lg, which is
+          fine: the caption strip below carries its own rounding. */}
       <div ref={sentinel} className="absolute inset-x-0 top-0 h-px" aria-hidden />
       {/* Parks beneath the collapsed sheet header rather than at the top of
           <main>: both are sticky in the same scroll container, and the header
-          gets there first. */}
-      <div className="sticky top-(--sheet-bar-h) z-10 hidden sm:block">
+          gets there first. Marked presentational so the caption strip below is
+          still owned by the table, which ARIA needs for the row to count. */}
+      <div role="presentation" className="sticky top-(--sheet-bar-h) z-10 hidden sm:block">
         <div
+          role="row"
           data-stuck={stuck ? '' : undefined}
           // Goes opaque for the duration of a sheet cross-fade; globals.css says why.
           data-vt-opaque="captions"
@@ -106,53 +121,51 @@ export function LedgerHeaderRow({ children }: { children: React.ReactNode }) {
 
 export function LedgerFooterRow({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-3 border-t-2 border-border bg-muted/60 px-3 py-2.5 text-sm sm:px-4">
+    <div
+      role="row"
+      className="flex items-center gap-3 border-t-2 border-border bg-muted/60 px-3 py-2.5 text-sm sm:px-4"
+    >
       {children}
     </div>
   )
 }
 
-export function RowDeleteButton({
-  label,
-  onClick,
-}: {
-  label: string
-  onClick: () => void
-}) {
+/**
+ * A column caption. Only meaningful inside a LedgerHeaderRow, whose card is
+ * labelled — see LedgerCard.
+ */
+export function Caption({ className, children }: { className?: string; children?: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 max-sm:size-8"
-    >
-      <Trash2 className="size-3.5 max-sm:size-4" aria-hidden />
-    </button>
+    <span role="columnheader" className={className}>
+      {children}
+    </span>
   )
 }
 
-export function RowEditButton({
-  label,
-  onClick,
-}: {
-  label: string
-  onClick: () => void
-}) {
+/** One value in a ledger row. Mirrors Caption so the two stay in step. */
+export function Cell({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<'span'>) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 max-sm:size-8"
-    >
-      <Pencil className="size-3.5 max-sm:size-4" aria-hidden />
-    </button>
+    <span role="cell" className={className} {...props}>
+      {children}
+    </span>
   )
+}
+
+export function RowDeleteButton(props: { label: string; onClick: () => void }) {
+  return <IconButton icon={Trash2} tone="destructive" size="touch" reveal {...props} />
+}
+
+export function RowEditButton(props: { label: string; onClick: () => void }) {
+  return <IconButton icon={Pencil} size="touch" reveal {...props} />
 }
 
 /**
  * Header card at the top of every sheet. Both sheets use the same shell so
- * the ledger below starts at the same height on every tab — which is also what
+ * the ledger below starts at the same height on every tab, which is also what
  * lets the fold state carry across a tab switch exactly rather than
  * approximately, since the fold and the caption strip's park line then sit at
  * the same scroll offsets on every sheet.
@@ -169,7 +182,7 @@ export function SheetHeader({
   children?: React.ReactNode
 }) {
   // The card only orients someone arriving on the sheet, so it folds to a bar
-  // once they start reading the ledger — sticky, so the stats stay legible the
+  // once they start reading the ledger. Sticky, so the stats stay legible the
   // whole way down rather than being scrolled off.
   const { compact, setCompact } = useSheetChrome()
   const ref = useScrolledPast(HEADER_COLLAPSE_AT, HEADER_EXPAND_AT, setCompact)
@@ -184,7 +197,7 @@ export function SheetHeader({
       // ordinary card that scrolls away: there is no caption strip down there to
       // park a bar above (LedgerHeaderRow is hidden sm:block) and the tab bar
       // already names the sheet, so folding only cost a lurch. It also spares us
-      // the one transition the browser cannot run — flex-direction, which the
+      // the one transition the browser cannot run: flex-direction, which the
       // phone layout alone changed.
       className={cn(
         'group/header mb-6 flex flex-col gap-4 rounded-lg border border-border bg-card p-4',

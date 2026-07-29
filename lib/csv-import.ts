@@ -224,7 +224,7 @@ export function parseWithMapping(
 export function parseStatement(text: string): StatementParseResult {
   const records = parseCsv(text)
   if (records.length === 0) return { ok: false, error: 'The file is empty.' }
-  const mapping = detectMapping(records[0]!)
+  const mapping = detectMapping(records[0])
   if (!mapping) {
     return { ok: false, error: "This doesn't look like a card statement export." }
   }

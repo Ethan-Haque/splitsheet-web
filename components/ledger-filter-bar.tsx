@@ -4,6 +4,7 @@ import { ArrowDownUp, Search, SlidersHorizontal, Users, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CATEGORIES, type Category, type Person } from '@/lib/expense-data'
 import {
+  EMPTY_FILTER,
   isActiveFilter,
   type LedgerFilter,
   type LedgerSort,
@@ -149,7 +150,7 @@ export function LedgerFilterBar({
           </span>
           <button
             type="button"
-            onClick={() => onFilterChange({ text: '', people: [], categories: [] })}
+            onClick={() => onFilterChange(EMPTY_FILTER)}
             className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-foreground transition-colors hover:bg-muted"
           >
             <X className="size-3" aria-hidden />

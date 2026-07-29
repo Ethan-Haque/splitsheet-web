@@ -1,10 +1,8 @@
-import {
-  computeBalances,
-  round2,
-  type Category,
-  type Person,
-  type Transfer,
-  type TripData,
+import type {
+  Category,
+  Person,
+  Transfer,
+  TripData,
 } from '@/lib/expense-data'
 
 export type TripStatus = 'active' | 'upcoming' | 'settled'
@@ -84,12 +82,6 @@ export function memberIdForUser(
   userId: string,
 ): string | null {
   return data.people.find((p) => p.userId === userId)?.id ?? null
-}
-
-/** A member's net position on a trip (positive = they are owed). */
-export function userBalance(trip: TripData, memberId: string | null): number {
-  if (!memberId) return 0
-  return round2(computeBalances(trip)[memberId] ?? 0)
 }
 
 /**

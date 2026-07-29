@@ -5,10 +5,8 @@ import { UserPlus } from 'lucide-react'
 import { api, ApiError, errorMessage, type Friend } from '@/lib/api'
 import { useFriends } from '@/lib/friends-store'
 import { Button } from '@/components/ui/button'
+import { TextInput } from '@/components/ui/field'
 import { submitKeys } from '@/components/money-input'
-
-const INPUT_CLASS =
-  'w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring'
 
 /** Max member name length accepted by the backend. */
 const MAX_NAME_LENGTH = 100
@@ -80,13 +78,12 @@ export function AddPersonInput({
   return (
     <div>
       <div className="flex gap-2">
-        <input
+        <TextInput
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={submitKeys(add, () => setValue(''))}
           placeholder="Email or name"
           aria-label="Email or name"
-          className={INPUT_CLASS}
         />
         <Button
           variant="outline"

@@ -1,15 +1,12 @@
-﻿'use client'
+'use client'
 
 import { useState } from 'react'
 import { Table2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
+import { Field, TextInput } from '@/components/ui/field'
 import { ApiError, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth-store'
-
-const INPUT_CLASS =
-  'w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring'
 
 type Mode = 'login' | 'register'
 
@@ -95,29 +92,27 @@ export function AuthScreen({
             <div className="mt-5 flex flex-col gap-4">
               {mode === 'register' && (
                 <Field label="Name" error={fields.displayName}>
-                  <input
+                  <TextInput
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Your name"
                     autoComplete="name"
                     required
-                    className={INPUT_CLASS}
                   />
                 </Field>
               )}
               <Field label="Email" error={fields.email}>
-                <input
+                <TextInput
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
                   autoComplete="email"
                   required
-                  className={INPUT_CLASS}
                 />
               </Field>
               <Field label="Password" error={fields.password}>
-                <input
+                <TextInput
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -125,7 +120,6 @@ export function AuthScreen({
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   required
                   minLength={mode === 'register' ? 8 : undefined}
-                  className={INPUT_CLASS}
                 />
               </Field>
             </div>

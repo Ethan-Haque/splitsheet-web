@@ -18,13 +18,14 @@ import { api, assetUrl } from '@/lib/api'
 import { MoneyInput, submitKeys } from '@/components/money-input'
 import { CHART_BG, PersonAvatar } from '@/components/person-avatar'
 import { useErrorToast } from '@/components/ui/toast'
-import { COL } from '@/components/ledger'
+import { TogglePill } from '@/components/ui/toggle-pill'
+import { COL, LEDGER_ROW, LEDGER_ROW_STACKED } from '@/components/ledger'
 
 const DEFAULT_CATEGORY: Category = 'Food'
 
 /**
  * Borderless in-row input: the edit row must keep the exact geometry of the
- * read-only row, so fields carry no box chrome — just a focus ring.
+ * read-only row, so fields carry no box chrome, just a focus ring.
  */
 const CELL_INPUT =
   'rounded-sm bg-transparent outline-none focus:ring-2 focus:ring-ring'
@@ -64,7 +65,7 @@ function buildSplit(
 
   if (mode === 'shares') {
     for (const id of participants) {
-      if (!Number.isInteger(parsed[id]) || parsed[id]! < 1) {
+      if (!Number.isInteger(parsed[id]) || parsed[id] < 1) {
         return { ok: false, error: 'Shares must be whole numbers of at least 1' }
       }
     }
@@ -75,12 +76,12 @@ function buildSplit(
     const splits: Record<string, number> = {}
     let totalUnits = 0
     for (const id of participants) {
-      if (parsed[id]! <= 0) return { ok: false, error: 'Percentages must be above zero' }
-      splits[id] = Math.round(parsed[id]! * 100)
-      totalUnits += splits[id]!
+      if (parsed[id] <= 0) return { ok: false, error: 'Percentages must be above zero' }
+      splits[id] = Math.round(parsed[id] * 100)
+      totalUnits += splits[id]
     }
     if (totalUnits !== 10000) {
-      const total = round2(participants.reduce((s, id) => s + parsed[id]!, 0))
+      const total = round2(participants.reduce((s, id) => s + parsed[id], 0))
       return { ok: false, error: `Percentages sum to ${total}%, not 100%` }
     }
     return { ok: true, splitMode: 'shares', splits }
@@ -90,9 +91,9 @@ function buildSplit(
   const splits: Record<string, number> = {}
   let totalCents = 0
   for (const id of participants) {
-    if (parsed[id]! <= 0) return { ok: false, error: 'Amounts must be above zero' }
-    splits[id] = round2(parsed[id]!)
-    totalCents += Math.round(splits[id]! * 100)
+    if (parsed[id] <= 0) return { ok: false, error: 'Amounts must be above zero' }
+    splits[id] = round2(parsed[id])
+    totalCents += Math.round(splits[id] * 100)
   }
   const amountCents = Math.round(round2(amount) * 100)
   if (Number.isNaN(amount) || totalCents !== amountCents) {
@@ -213,7 +214,7 @@ export function ExpenseFormRow({
   }
 
   // The parent unmounts this row on save/cancel, so collapse the extras
-  // panel first and only then hand off — otherwise it vanishes with no
+  // panel first and only then hand off, or it vanishes with no
   // counterpart to the slide-open animation.
   const [closing, setClosing] = useState(false)
   function closeThen(fn: () => void) {
@@ -353,15 +354,19 @@ export function ExpenseFormRow({
   }
 
   return (
-    <div className="border-b border-primary/40 bg-accent/40 text-sm">
+    // The editor stands in for one ledger row, so it announces as a single row
+    // whose cells are the form itself rather than one cell per column: the
+    // controls do not line up with the captions once the extras unfold.
+    <div role="row" className="border-b border-primary/40 bg-accent/40 text-sm">
       {/*
-       * Line 1 mirrors ExpenseRow's geometry exactly (both breakpoints) so
-       * entering edit mode never moves the row; extras only grow below.
+       * Line 1 reuses ExpenseRow's own geometry (both breakpoints) so entering
+       * edit mode never moves the row; extras only grow below.
        */}
-      <div className="hidden items-center gap-3 px-3 py-2.5 sm:flex sm:px-4">
+      <div role="cell" className={LEDGER_ROW}>
         {dateCell(COL.date)}
         <input
           autoFocus
+          aria-label="Description"
           placeholder="What was it for?"
           value={description}
           onChange={(e) => changeDescription(e.target.value)}
@@ -399,11 +404,11 @@ export function ExpenseFormRow({
         </span>
       </div>
 
-      {/* Stacked two-line layout on phones, mirroring the read-only row. */}
-      <div className="flex flex-col gap-0.5 px-3 py-2.5 sm:hidden">
+      <div role="cell" className={LEDGER_ROW_STACKED}>
         <div className="flex items-center gap-3">
           <input
             autoFocus
+            aria-label="Description"
             placeholder="What was it for?"
             value={description}
             onChange={(e) => changeDescription(e.target.value)}
@@ -434,6 +439,7 @@ export function ExpenseFormRow({
 
       {/* Everything beyond the row itself slides open underneath. */}
       <div
+        role="cell"
         className={cn(
           'grid overflow-hidden transition-[grid-template-rows] duration-200',
           closing
@@ -450,18 +456,11 @@ export function ExpenseFormRow({
               {data.people.map((p) => {
                 const on = participants.includes(p.id)
                 return (
-                  <button
+                  <TogglePill
                     key={p.id}
-                    type="button"
+                    pressed={on}
                     onClick={() => toggle(p.id)}
-                    aria-pressed={on}
                     title={p.name}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors',
-                      on
-                        ? 'border-transparent bg-primary/10 text-foreground'
-                        : 'border-input text-muted-foreground hover:text-foreground',
-                    )}
                   >
                     <span
                       className={cn(
@@ -472,7 +471,7 @@ export function ExpenseFormRow({
                       aria-hidden
                     />
                     <span className="max-w-24 truncate">{p.name}</span>
-                  </button>
+                  </TogglePill>
                 )
               })}
 
@@ -483,7 +482,6 @@ export function ExpenseFormRow({
               </label>
             </div>
 
-            {/* How to split */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="w-20 shrink-0 text-xs text-muted-foreground">
                 Split as
@@ -549,7 +547,6 @@ export function ExpenseFormRow({
               )}
             </div>
 
-            {/* Receipt photo */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="w-20 shrink-0 text-xs text-muted-foreground">
                 Receipt

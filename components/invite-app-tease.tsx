@@ -94,6 +94,6 @@ export function InviteAppTease({ members }: { members: InvitePreview['members'] 
 
 /** Cycles the real members through the mock rows, so it looks like their trip. */
 function mockPerson(members: InvitePreview['members'], row: number) {
-  const member = members[row % members.length]!
+  const member = members[row % members.length]
   return { id: `${row}`, name: member.name, color: member.color }
 }

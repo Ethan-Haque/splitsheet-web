@@ -137,7 +137,6 @@ export function ImportMappingSheet({
         )}
       </div>
 
-      {/* Live preview */}
       <h3 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-foreground">
         Preview
       </h3>

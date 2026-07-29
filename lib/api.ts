@@ -88,15 +88,25 @@ async function request<T>(
     } catch {
       // Non-JSON error body; keep the generic message.
     }
-    if (res.status === 401) {
+    if (res.status === 401 && typeof window !== 'undefined') {
       // Lets the auth provider sign the UI out when a session expires mid-use.
+      // A rejected sign-in is a 401 too and fires this; auth-store only acts on
+      // it while already signed in, so the failed login surfaces as a field
+      // error rather than a spurious sign-out.
       window.dispatchEvent(new Event('api:unauthorized'))
     }
     throw new ApiError(res.status, message, fields)
   }
 
   if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  try {
+    return (await res.json()) as T
+  } catch {
+    // A 2xx with an empty or malformed body. Raised as an ApiError like every
+    // other failure here, so callers still get a status and a readable message
+    // instead of a bare SyntaxError about JSON input.
+    throw new ApiError(res.status, 'The server sent a malformed response.')
+  }
 }
 
 export type NewExpense = Omit<Expense, 'id'>

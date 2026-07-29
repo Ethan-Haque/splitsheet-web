@@ -22,10 +22,18 @@ export type LedgerSort = {
   dir: 'asc' | 'desc'
 }
 
+/**
+ * The cleared filter. Every field is spelled out, including the optional dates,
+ * so this resets a filter when spread over one and not only when it replaces
+ * one outright. Clearing is the operation that has to stay exhaustive: a field
+ * missed here leaves the ledger narrowed with nothing on screen saying why.
+ */
 export const EMPTY_FILTER: LedgerFilter = {
   text: '',
   people: [],
   categories: [],
+  from: undefined,
+  to: undefined,
 }
 
 export const DEFAULT_SORT: LedgerSort = { key: 'date', dir: 'desc' }

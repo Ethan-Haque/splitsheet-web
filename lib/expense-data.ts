@@ -102,6 +102,14 @@ export const BALANCE_EPSILON = 0.005
 
 export type BalanceDirection = 'up' | 'down' | 'even'
 
+/** Caption under a net balance. Lower case; the sheets that want it shouting
+    apply `uppercase` themselves. */
+export const DIRECTION_CAPTION: Record<BalanceDirection, string> = {
+  up: 'gets back',
+  down: 'owes',
+  even: 'settled up',
+}
+
 /** Whether a net balance means the person gets money back, owes, or is settled. */
 export function balanceDirection(net: number): BalanceDirection {
   if (net > BALANCE_EPSILON) return 'up'
@@ -116,37 +124,39 @@ export function uid(prefix = 'id') {
 /** Each person's share of a single expense (0 if not a participant). */
 export function shareOf(expense: Expense, personId: string): number {
   if (!expense.participants.includes(personId)) return 0
-  if (expense.participants.length === 0) return 0
   if (expense.splitMode === 'exact') return expense.splits?.[personId] ?? 0
-  if (expense.splitMode === 'shares') {
-    return (sharesSplitCents(expense)[personId] ?? 0) / 100
-  }
-  return expense.amount / expense.participants.length
+  return (sharesSplitCents(expense)[personId] ?? 0) / 100
 }
 
 /**
  * Whole-cent shares for a weighted split. Largest-remainder method over a
  * deterministic order (fraction desc, then member id), so every client and
  * ledger shows the same cents and they always sum to the total exactly.
+ *
+ * 'equal' runs through here too, as a split where everyone carries weight 1.
+ * Dividing the amount directly would be a cent short on anything that does not
+ * divide evenly: $100 three ways displays as 33.33 x 3 = 99.99.
  */
 function sharesSplitCents(expense: Expense): Record<string, number> {
   const totalCents = Math.round(round2(expense.amount) * 100)
   const ids = [...expense.participants].sort()
-  const weights = ids.map((id) => expense.splits?.[id] ?? 0)
+  const weights = ids.map((id) =>
+    expense.splitMode === 'equal' ? 1 : (expense.splits?.[id] ?? 0),
+  )
   const totalWeight = weights.reduce((s, w) => s + w, 0)
   const out: Record<string, number> = {}
   if (totalWeight <= 0) {
     for (const id of ids) out[id] = 0
     return out
   }
-  const raw = ids.map((_, i) => (totalCents * weights[i]!) / totalWeight)
+  const raw = ids.map((_, i) => (totalCents * weights[i]) / totalWeight)
   let remainder = totalCents
   for (const [i, id] of ids.entries()) {
-    out[id] = Math.floor(raw[i]!)
-    remainder -= out[id]!
+    out[id] = Math.floor(raw[i])
+    remainder -= out[id]
   }
   const byRemainder = ids
-    .map((id, i) => ({ id, frac: raw[i]! - Math.floor(raw[i]!) }))
+    .map((id, i) => ({ id, frac: raw[i] - Math.floor(raw[i]) }))
     .sort((a, b) => b.frac - a.frac || (a.id < b.id ? -1 : 1))
   for (const { id } of byRemainder) {
     if (remainder <= 0) break
@@ -241,7 +251,15 @@ export function computeSettlements(
 }
 
 export function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100
+  // Rounds the magnitude and reapplies the sign. Math.round breaks ties toward
+  // +Infinity, so rounding n directly sends -1.005 to -1.00 while 1.005 goes to
+  // 1.01, and balances that should mirror each other stop cancelling out. The
+  // epsilon covers half-cents stored just under the line (1.005 is really
+  // 1.00499...) and has to be added before scaling, where it is still wide
+  // enough to move the value. Trailing `+ 0` turns a -0 result back into 0,
+  // which would otherwise format as "-$0.00".
+  const sign = n < 0 ? -1 : 1
+  return (sign * Math.round((Math.abs(n) + Number.EPSILON) * 100)) / 100 + 0
 }
 
 /* Locale is pinned to en-US (like formatDate below): components are

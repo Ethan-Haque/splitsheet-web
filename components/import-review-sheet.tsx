@@ -21,8 +21,13 @@ import {
   type StatementRow,
 } from '@/lib/csv-import'
 import { CHART_BG } from '@/components/person-avatar'
+import { TogglePill } from '@/components/ui/toggle-pill'
 import {
   COL,
+  LEDGER_ROW,
+  LEDGER_ROW_STACKED,
+  Caption,
+  Cell,
   LedgerCard,
   LedgerFooterRow,
   LedgerHeaderRow,
@@ -223,17 +228,10 @@ function Review({
           {data.people.map((p) => {
             const on = participants.includes(p.id)
             return (
-              <button
+              <TogglePill
                 key={p.id}
-                type="button"
+                pressed={on}
                 onClick={() => toggleParticipant(p.id)}
-                aria-pressed={on}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors',
-                  on
-                    ? 'border-transparent bg-primary/10 text-foreground'
-                    : 'border-input text-muted-foreground hover:text-foreground',
-                )}
               >
                 <span
                   className={cn(
@@ -244,7 +242,7 @@ function Review({
                   aria-hidden
                 />
                 {p.name}
-              </button>
+              </TogglePill>
             )
           })}
         </div>
@@ -254,14 +252,16 @@ function Review({
         </p>
       </div>
 
-      <LedgerCard>
+      <LedgerCard label="Charges to import">
         <LedgerHeaderRow>
-          <span className={cn(COL.gutter, 'flex items-center')}>
+          <Caption className={cn(COL.gutter, 'flex items-center')}>
             <input
               type="checkbox"
               aria-label="Select all charges"
               className="size-4 accent-primary"
               checked={allSelected}
+              // Set through the node because `indeterminate` is a DOM property
+              // with no matching HTML attribute, so React has no prop for it.
               ref={(el) => {
                 if (el) el.indeterminate = selectedCount > 0 && !allSelected
               }}
@@ -269,11 +269,11 @@ function Review({
                 setChecked(rows.map(() => e.target.checked))
               }
             />
-          </span>
-          <span className={COL.date}>Date</span>
-          <span className="flex-1">Description</span>
-          <span className="w-28 shrink-0">Category</span>
-          <span className={COL.money}>Amount</span>
+          </Caption>
+          <Caption className={COL.date}>Date</Caption>
+          <Caption className="flex-1">Description</Caption>
+          <Caption className="w-28 shrink-0">Category</Caption>
+          <Caption className={COL.money}>Amount</Caption>
         </LedgerHeaderRow>
 
         {rows.map((r, i) => {
@@ -281,11 +281,11 @@ function Review({
           return (
             <div
               key={i}
+              role="rowgroup"
               className="border-b border-border text-sm transition-colors last:border-b-0 hover:bg-muted/40"
             >
-              {/* Stacked two-line row on phones */}
-              <div className="flex flex-col gap-1 px-3 py-2.5 sm:hidden">
-                <div className="flex items-center gap-3">
+              <div role="row" className={LEDGER_ROW_STACKED}>
+                <div role="cell" className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     aria-label={`Include ${r.description}`}
@@ -310,7 +310,7 @@ function Review({
                     {formatMoney(r.amount, data.currencyCode)}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 pl-7 text-xs text-muted-foreground">
+                <div role="cell" className="flex items-center gap-2 pl-7 text-xs text-muted-foreground">
                   <span className="font-mono">{formatDate(r.date)}</span>
                   {r.subDescription && (
                     <span className="truncate">{r.subDescription}</span>
@@ -333,9 +333,8 @@ function Review({
                 </div>
               </div>
 
-              {/* Single-line column row on sm+ */}
-              <div className="hidden items-center gap-3 px-3 py-2 sm:flex sm:px-4">
-                <span className={cn(COL.gutter, 'flex items-center')}>
+              <div role="row" className={LEDGER_ROW}>
+                <Cell className={cn(COL.gutter, 'flex items-center')}>
                   <input
                     type="checkbox"
                     aria-label={`Include ${r.description}`}
@@ -343,16 +342,16 @@ function Review({
                     checked={on}
                     onChange={(e) => setRowChecked(i, e.target.checked)}
                   />
-                </span>
-                <span
+                </Cell>
+                <Cell
                   className={cn(
                     COL.date,
                     'font-mono text-xs text-muted-foreground',
                   )}
                 >
                   {formatDate(r.date)}
-                </span>
-                <span
+                </Cell>
+                <Cell
                   className={cn(
                     'flex min-w-0 flex-1 items-center gap-2',
                     !on && 'opacity-50',
@@ -367,8 +366,8 @@ function Review({
                     </span>
                   )}
                   {duplicate[i] && <DuplicateBadge />}
-                </span>
-                <span className="w-28 shrink-0">
+                </Cell>
+                <Cell className="w-28 shrink-0">
                   <select
                     value={categories[i]}
                     onChange={(e) =>
@@ -383,8 +382,8 @@ function Review({
                       </option>
                     ))}
                   </select>
-                </span>
-                <span
+                </Cell>
+                <Cell
                   className={cn(
                     COL.money,
                     'font-mono tabular-nums text-foreground',
@@ -392,24 +391,24 @@ function Review({
                   )}
                 >
                   {formatMoney(r.amount, data.currencyCode)}
-                </span>
+                </Cell>
               </div>
             </div>
           )
         })}
 
         <LedgerFooterRow>
-          <span className="flex-1 font-semibold text-foreground">
+          <Cell className="flex-1 font-semibold text-foreground">
             {selectedCount} of {rows.length} selected
-          </span>
-          <span
+          </Cell>
+          <Cell
             className={cn(
               COL.money,
               'font-mono text-base font-semibold tabular-nums text-foreground',
             )}
           >
             {formatMoney(selectedTotal, data.currencyCode)}
-          </span>
+          </Cell>
         </LedgerFooterRow>
       </LedgerCard>
 

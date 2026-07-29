@@ -53,6 +53,29 @@ describe('shareOf', () => {
     expect(shareOf(e, 'c')).toBe(0)
   })
 
+  it('allocates the odd cent when the amount does not divide evenly', () => {
+    const e = expense({ amount: 100, participants: ['a', 'b', 'c'] })
+    expect(shareOf(e, 'a')).toBe(33.34)
+    expect(shareOf(e, 'b')).toBe(33.33)
+    expect(shareOf(e, 'c')).toBe(33.33)
+  })
+
+  it('equal shares sum to the total, matching the same split by weight', () => {
+    const equal = expense({ amount: 100, participants: ['a', 'b', 'c'] })
+    const weighted = expense({
+      amount: 100,
+      participants: ['a', 'b', 'c'],
+      splitMode: 'shares',
+      splits: { a: 1, b: 1, c: 1 },
+    })
+    const sum = (e: Expense) =>
+      round2(shareOf(e, 'a') + shareOf(e, 'b') + shareOf(e, 'c'))
+    expect(sum(equal)).toBe(100)
+    expect(['a', 'b', 'c'].map((id) => shareOf(equal, id))).toEqual(
+      ['a', 'b', 'c'].map((id) => shareOf(weighted, id)),
+    )
+  })
+
   it('returns 0 with no participants', () => {
     const e = expense({ amount: 90 })
     expect(shareOf(e, 'a')).toBe(0)
@@ -218,6 +241,17 @@ describe('round2 and balanceDirection', () => {
     expect(round2(1.005)).toBe(1.01)
     expect(round2(10.994999)).toBe(10.99)
     expect(round2(-2.5)).toBe(-2.5)
+  })
+
+  it('rounds half-cents away from zero on both signs', () => {
+    expect(round2(-1.005)).toBe(-1.01)
+    expect(round2(2.675)).toBe(2.68)
+    expect(round2(-2.675)).toBe(-2.68)
+  })
+
+  it('does not produce a negative zero', () => {
+    // -0 formats as "-$0.00", which reads as a debt that isn't there.
+    expect(Object.is(round2(-0.001), 0)).toBe(true)
   })
 
   it('treats balances within ±0.005 as even', () => {

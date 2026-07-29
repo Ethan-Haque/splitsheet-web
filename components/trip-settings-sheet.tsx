@@ -145,7 +145,6 @@ export function TripSettingsSheet({
         <Stat label="Entries" value={String(data.expenses.length)} />
       </SheetHeader>
 
-      {/* Details */}
       <div className="rounded-lg border border-border bg-card p-4">
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Details
@@ -200,7 +199,6 @@ export function TripSettingsSheet({
         )}
       </div>
 
-      {/* Status */}
       <div className="mt-4 rounded-lg border border-border bg-card p-4">
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Status
@@ -229,7 +227,6 @@ export function TripSettingsSheet({
         </p>
       </div>
 
-      {/* Budget */}
       <div className="mt-4 rounded-lg border border-border bg-card p-4">
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Budget
@@ -277,7 +274,6 @@ export function TripSettingsSheet({
         </div>
       </div>
 
-      {/* Cover */}
       <div className="mt-4 rounded-lg border border-border bg-card p-4">
         <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Cover
@@ -302,7 +298,6 @@ export function TripSettingsSheet({
         </div>
       </div>
 
-      {/* Danger zone */}
       {canDelete && (
         <div className="mt-4 rounded-lg border border-destructive/40 bg-card p-4">
           <h3 className="text-[11px] font-medium uppercase tracking-wide text-destructive">

@@ -52,12 +52,11 @@ export function categoryBudgetStatus(
   const spentByCategory = new Map<Category, number>(
     categoryBreakdown(data).map((c) => [c.category, c.total]),
   )
-  return CATEGORIES.filter((c) => (caps[c] ?? 0) > 0)
-    .map((category) => ({
-      category,
-      ...budgetStatus(spentByCategory.get(category) ?? 0, caps[category]!),
-    }))
-    .sort((a, b) => b.budget - a.budget)
+  return CATEGORIES.flatMap((category) => {
+    const cap = caps[category]
+    if (cap === undefined || cap <= 0) return []
+    return [{ category, ...budgetStatus(spentByCategory.get(category) ?? 0, cap) }]
+  }).sort((a, b) => b.budget - a.budget)
 }
 
 export type Pace = 'over' | 'fast' | 'on-track'

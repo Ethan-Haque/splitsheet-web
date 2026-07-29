@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm-dialog'
+import { TextInput } from '@/components/ui/field'
+import { IconButton } from '@/components/ui/icon-button'
 import { useErrorToast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
 import { api, ApiError, errorMessage, type ActivityItem } from '@/lib/api'
@@ -24,7 +26,7 @@ import { useAuth, useCurrentUser } from '@/lib/auth-store'
 import { formatMoney, type ChartColor } from '@/lib/expense-data'
 import { useFriends } from '@/lib/friends-store'
 import { useTrips } from '@/lib/trips-store'
-import { CHART_BG, friendColor, PersonAvatar } from '@/components/person-avatar'
+import { friendColor, PersonAvatar } from '@/components/person-avatar'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { submitKeys } from '@/components/money-input'
 import { TripCard } from '@/components/trip-card'
@@ -100,7 +102,6 @@ export function Dashboard({
 
   return (
     <div className="min-h-dvh bg-background">
-      {/* Top navigation */}
       <header className="sticky top-0 z-10 border-b border-border bg-card/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2">
@@ -149,7 +150,6 @@ export function Dashboard({
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        {/* Greeting */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground text-balance sm:text-3xl">
@@ -187,14 +187,13 @@ export function Dashboard({
           />
         )}
 
-        {/* Stat strip */}
         <section
           aria-label="Balance summary"
           className="mt-6 grid grid-cols-1 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0"
         >
-          <Stat label="You're owed" value={formatMoney(totals.owed)} tone="positive" />
-          <Stat label="You owe" value={formatMoney(totals.owe)} tone="negative" />
-          <Stat
+          <BalanceStat label="You're owed" value={formatMoney(totals.owed)} tone="positive" />
+          <BalanceStat label="You owe" value={formatMoney(totals.owe)} tone="negative" />
+          <BalanceStat
             label="Net balance"
             value={`${totals.net >= 0 ? '+' : '-'}${formatMoney(Math.abs(totals.net))}`}
             tone={totals.net >= 0 ? 'positive' : 'negative'}
@@ -202,7 +201,6 @@ export function Dashboard({
         </section>
 
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_20rem]">
-          {/* Trips */}
           <section aria-label="Your trips">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="mr-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -276,7 +274,6 @@ export function Dashboard({
           <aside className="flex flex-col gap-8">
             <FriendsSection />
 
-            {/* Activity feed */}
             <section aria-label="Recent activity">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                 Recent activity
@@ -524,7 +521,13 @@ function FriendsSection() {
                   key={f.id}
                   className="group flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0"
                 >
-                  <FriendAvatar name={f.displayName} color={friendColor(f.id)} />
+                  <PersonAvatar
+                    person={{
+                      id: f.id,
+                      name: f.displayName,
+                      color: friendColor(f.id),
+                    }}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">
                       {f.displayName}
@@ -533,27 +536,25 @@ function FriendsSection() {
                       {f.email}
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <IconButton
+                    icon={X}
+                    label={`Remove ${f.displayName}`}
+                    tone="destructive"
+                    reveal
                     onClick={() => void remove(f.id, f.displayName)}
-                    aria-label={`Remove ${f.displayName}`}
-                    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  >
-                    <X className="size-3.5" aria-hidden />
-                  </button>
+                  />
                 </li>
               ))}
             </ul>
             <div className="border-t border-border bg-muted/40 p-3">
               <div className="flex items-center gap-2">
-                <input
+                <TextInput
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   onKeyDown={submitKeys(add, () => setEmail(''))}
                   placeholder="friend@example.com"
                   aria-label="Friend's email"
-                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
                 />
                 <Button
                   size="sm"
@@ -574,21 +575,7 @@ function FriendsSection() {
   )
 }
 
-function FriendAvatar({ name, color }: { name: string; color: ChartColor }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white',
-        CHART_BG[color],
-      )}
-      aria-hidden
-    >
-      {name.slice(0, 1).toUpperCase()}
-    </span>
-  )
-}
-
-function Stat({
+function BalanceStat({
   label,
   value,
   tone,

@@ -3,6 +3,7 @@
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
+  DIRECTION_CAPTION,
   formatDate,
   formatMoney,
   personById,
@@ -25,17 +26,13 @@ import {
   COL,
   LEDGER_ROW,
   LEDGER_ROW_STACKED,
+  Caption,
+  Cell,
   LedgerCard,
   LedgerHeaderRow,
   SheetHeader,
   Stat,
 } from '@/components/ledger'
-
-const DIRECTION_CAPTION = {
-  up: 'Gets back',
-  down: 'Owes',
-  even: 'Settled',
-} as const
 
 export function PersonSheet({
   data,
@@ -95,16 +92,15 @@ export function PersonSheet({
         </div>
       </SheetHeader>
 
-      {/* Shared entries from this person's perspective */}
-      <LedgerCard>
+      <LedgerCard label={`Shared expenses from ${person.name}'s perspective`}>
         <LedgerHeaderRow>
-          <span className={COL.date}>Date</span>
-          <span className="flex-1">Description</span>
-          <span className={COL.payer}>Paid by</span>
-          <span className={cn(COL.mid, 'text-right')}>Amount</span>
-          <span className={cn(COL.wide, 'text-right')}>Your share</span>
-          <span className={COL.money}>Net</span>
-          <span className={COL.actions} />
+          <Caption className={COL.date}>Date</Caption>
+          <Caption className="flex-1">Description</Caption>
+          <Caption className={COL.payer}>Paid by</Caption>
+          <Caption className={cn(COL.mid, 'text-right')}>Amount</Caption>
+          <Caption className={cn(COL.wide, 'text-right')}>Your share</Caption>
+          <Caption className={COL.money}>Net</Caption>
+          <Caption className={COL.actions} />
         </LedgerHeaderRow>
 
         {data.expenses.map((e) => (
@@ -119,7 +115,6 @@ export function PersonSheet({
         onDeleteCharge={onDeleteCharge}
       />
 
-      {/* This person's settle-up */}
       <h3 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wide text-foreground">
         {person.name}&apos;s settle-up
       </h3>
@@ -199,22 +194,25 @@ function PersonExpenseRow({
   const effect = (iPaid ? e.amount : 0) - myShare
 
   return (
+    // A rowgroup, not a row: the same entry renders once per breakpoint.
     <div
+      role="rowgroup"
       data-expense-id={e.id}
       className={cn(
         'border-b border-border text-sm last:border-b-0',
         !involved && !iPaid && 'opacity-45',
       )}
     >
-      {/* Stacked two-line row on phones */}
-      <div className={LEDGER_ROW_STACKED}>
-        <div className="flex items-center gap-3">
+      {/* Below sm the captions are hidden, so this row spells out what each
+          value is on a second line instead of relying on column position. */}
+      <div role="row" className={LEDGER_ROW_STACKED}>
+        <Cell className="flex items-center gap-3">
           <span className="flex-1 truncate font-medium text-foreground">
             {e.description}
           </span>
           <BalanceAmount amount={effect} currency={data.currencyCode} />
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        </Cell>
+        <Cell className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className="font-mono">{formatDate(e.date)}</span>
           <span aria-hidden>·</span>
           <span className="truncate">
@@ -225,42 +223,39 @@ function PersonExpenseRow({
           <span>
             share {involved ? formatMoney(myShare, data.currencyCode) : '—'}
           </span>
-        </div>
+        </Cell>
       </div>
 
-      {/* Single-line column row on sm+ */}
-      <div className={LEDGER_ROW}>
-        <span className={cn(COL.date, 'font-mono text-xs text-muted-foreground')}>
+      <div role="row" className={LEDGER_ROW}>
+        <Cell className={cn(COL.date, 'font-mono text-xs text-muted-foreground')}>
           {formatDate(e.date)}
-        </span>
-        <span className="flex-1 truncate font-medium text-foreground">
+        </Cell>
+        <Cell className="flex-1 truncate font-medium text-foreground">
           {e.description}
-        </span>
-        <span className={cn(COL.payer, 'flex items-center gap-1.5')}>
+        </Cell>
+        <Cell className={cn(COL.payer, 'flex items-center gap-1.5')}>
           {payer && <PersonAvatar person={payer} size="sm" />}
           <span className="hidden truncate text-xs text-muted-foreground lg:inline">
             {iPaid ? 'You' : payer?.name}
           </span>
-        </span>
-        <span
+        </Cell>
+        <Cell
           className={cn(
             COL.mid,
             'text-right font-mono tabular-nums text-muted-foreground',
           )}
         >
           {formatMoney(e.amount, data.currencyCode)}
-        </span>
-        <span
+        </Cell>
+        <Cell
           className={cn(COL.wide, 'text-right font-mono tabular-nums text-foreground')}
         >
           {involved ? formatMoney(myShare, data.currencyCode) : '—'}
-        </span>
-        <BalanceAmount
-          amount={effect}
-          currency={data.currencyCode}
-          className={COL.money}
-        />
-        <span className={COL.actions} />
+        </Cell>
+        <Cell className={COL.money}>
+          <BalanceAmount amount={effect} currency={data.currencyCode} />
+        </Cell>
+        <Cell className={COL.actions} />
       </div>
     </div>
   )

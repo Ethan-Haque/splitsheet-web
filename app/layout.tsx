@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import { Providers } from '@/components/providers'
+import { THEME_STORAGE_KEY } from '@/lib/theme-store'
 import './globals.css'
 
 const geistSans = Geist({
@@ -26,8 +27,9 @@ export const metadata: Metadata = {
 }
 
 // Runs before first paint so the persisted (or OS) theme is applied to <html>
-// synchronously — no light-mode flash before the ThemeProvider hydrates.
-const themeScript = `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`
+// synchronously — no light-mode flash before the ThemeProvider hydrates. Reads
+// the same key the provider writes, so the two cannot drift apart.
+const themeScript = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`
 
 export default function RootLayout({
   children,

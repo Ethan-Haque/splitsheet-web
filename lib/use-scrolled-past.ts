@@ -4,26 +4,16 @@ import { useCallback } from 'react'
 
 /**
  * Reports whether the sheet has been scrolled far enough to swap a header for a
- * compact bar.
+ * compact bar. The caller owns the state (see lib/sheet-chrome.tsx) so a sheet
+ * swap re-attaches the listener without the arriving header replaying its fold.
  *
- * The caller owns the state (see lib/sheet-chrome.tsx). This hook only attaches
- * the listener, so a sheet swap re-attaches without resetting the answer to
- * false and making the arriving header replay its fold.
- *
- * Two thresholds, not one, and they must straddle a gap wider than the height
- * the collapse itself removes. Folding a header shortens the content above the
- * reading position, and scroll anchoring answers by pulling the container up by
- * the same distance to keep the visible rows still — which walks the container
- * straight back across a single trigger point, re-expands, re-grows, and
- * oscillates. A fast fling that stops inside that band settles on whichever
- * side it happened to land, so the header sometimes stays folded at the top.
- * With a gap, an anchoring adjustment can never re-cross the line that caused
- * it. Sticky positioning does not help here: a stuck header still holds a slot
- * in flow above the viewport, so shrinking it moves the container all the same.
- *
- * Reads scrollTop rather than observing a sentinel because the guarantee that
- * matters is the absolute one — at the top of the sheet the header is open, on
- * every frame, whatever the scroll did on the way there.
+ * Two thresholds, not one, and the gap between them must exceed the height the
+ * collapse removes. Folding the header shortens the content above the reading
+ * position; scroll anchoring compensates by pulling the container up by the
+ * same distance, which walks it straight back across a single trigger point and
+ * oscillates. With a gap, an anchoring adjustment can never re-cross the line
+ * that caused it. Sticky does not help: a stuck header still holds its slot in
+ * flow, so shrinking it moves the container all the same.
  */
 export function useScrolledPast(
   collapseAt: number,
@@ -73,24 +63,18 @@ function resolvePx(root: Element, cssVar: string): number {
 }
 
 /**
- * Reports whether a sentinel element has scrolled up past the top of its scroll
- * container — for affordances that style a sticky element once it detaches.
+ * Reports whether a sentinel has scrolled up past the top of its scroll
+ * container, for affordances that restyle a sticky element once it detaches.
  *
- * The caller owns the state (see lib/sheet-chrome.tsx), which matters more here
- * than for useScrolledPast: an IntersectionObserver cannot report before the
- * first paint, so a hook that reset on unmount would leave the arriving strip
- * translucent for a frame with ledger rows showing through, then fade it.
+ * Only safe against the oscillation above because its callers change colour,
+ * not height. Anything that reflows the page belongs on `useScrolledPast`.
  *
- * Safe against the feedback above only because its callers change colour, not
- * height. Anything that reflows the page belongs on `useScrolledPast`.
+ * `topInsetVar` names the custom property the sticky element's `top` resolves
+ * against, sampled once from the same cascade the element sees, so the styling
+ * cannot flip at a different line than the one it parks on.
  *
- * `topInsetVar` names the custom property the sticky element's CSS `top`
- * resolves against, and is read from the same cascade the element itself sees,
- * so the styling cannot flip at a different line than the one it parks on. It
- * is sampled once, when the sentinel mounts.
- *
- * Callers must place the sentinel *above* the sticky element. A sentinel inside
- * it sticks too, and never crosses.
+ * Place the sentinel *above* the sticky element — one inside it sticks too, and
+ * never crosses.
  */
 export function useStuckAgainstTop(
   topInsetVar: string,

@@ -41,6 +41,20 @@ describe('isActiveFilter', () => {
     expect(isActiveFilter(filter({ from: '2026-07-01' }))).toBe(true)
     expect(isActiveFilter(filter({ to: '2026-07-01' }))).toBe(true)
   })
+
+  it('EMPTY_FILTER clears every field isActiveFilter inspects', () => {
+    // Spread rather than replaced, so a field left off EMPTY_FILTER shows up
+    // here instead of silently surviving a "Clear".
+    const everything = filter({
+      text: 'taxi',
+      people: ['a'],
+      categories: ['Food'],
+      from: '2026-07-01',
+      to: '2026-07-31',
+    })
+    expect(isActiveFilter(everything)).toBe(true)
+    expect(isActiveFilter({ ...everything, ...EMPTY_FILTER })).toBe(false)
+  })
 })
 
 describe('filterExpenses', () => {

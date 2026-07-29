@@ -9,17 +9,15 @@ import { useFriends } from '@/lib/friends-store'
 import { CURRENCIES } from '@/lib/trips-data'
 import { useTrips } from '@/lib/trips-store'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
+import { CONTROL_CLASS, Field, TextInput } from '@/components/ui/field'
 import { CHART_BG, friendColor } from '@/components/person-avatar'
+import { TogglePill } from '@/components/ui/toggle-pill'
 import { submitKeys } from '@/components/money-input'
 import {
   AddPersonInput,
   inviteMailto,
   inviteMemberName,
 } from '@/components/add-person-input'
-
-const INPUT_CLASS =
-  'w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring'
 
 /** A person on the trip who has no account: a plain name, or an email invite. */
 type OtherMember = { name: string; inviteEmail?: string }
@@ -95,24 +93,28 @@ export function CreateTripSheet({
         ghostMembers:
           others.length > 0 ? others.map((o) => ({ name: o.name })) : undefined,
       })
-      const invited = others.filter((o) => o.inviteEmail)
+      const invited = others.filter(
+        (o): o is OtherMember & { inviteEmail: string } => o.inviteEmail !== undefined,
+      )
       if (invited.length === 0) {
         onCreated(trip.id)
         return
       }
-      // The trip exists now; a failed code mint must not re-run creation.
+      // The trip exists now; a failed code mint must not re-run creation. The
+      // invite screen shows a null code as "couldn't create a link" rather than
+      // losing the address, so the member can still be invited by hand.
       const invites = await Promise.all(
-        invited.map(async (o) => {
-          const member = trip.people.find((p) => !p.userId && p.name === o.name)
+        invited.map(async ({ name, inviteEmail: email }) => {
+          const member = trip.people.find((p) => !p.userId && p.name === name)
           try {
             if (!member) throw new Error('member missing from created trip')
             const minted = await api.createInvite(trip.id, {
               claimMemberId: member.id,
               expiresInDays: INVITE_EXPIRY_DAYS,
             })
-            return { email: o.inviteEmail!, code: minted.code }
+            return { email, code: minted.code }
           } catch {
-            return { email: o.inviteEmail!, code: null }
+            return { email, code: null }
           }
         }),
       )
@@ -148,45 +150,41 @@ export function CreateTripSheet({
       <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
         <div className="flex flex-col gap-5 rounded-lg border border-border bg-card p-4 sm:p-5">
           <Field label="Trip name" error={fields.name}>
-            <input
+            <TextInput
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={submitKeys(create, onCancel)}
               placeholder="Amalfi Coast"
               aria-label="Trip name"
-              className={INPUT_CLASS}
             />
           </Field>
 
           <Field label="Location" error={fields.location}>
-            <input
+            <TextInput
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="Positano, Italy"
               aria-label="Location"
-              className={INPUT_CLASS}
             />
           </Field>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field label="Starts" error={fields.startDate}>
-              <input
+              <TextInput
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 aria-label="Start date"
-                className={INPUT_CLASS}
               />
             </Field>
             <Field label="Ends" error={fields.endDate}>
-              <input
+              <TextInput
                 type="date"
                 value={endDate}
                 min={startDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 aria-label="End date"
-                className={INPUT_CLASS}
               />
             </Field>
             <Field label="Currency" error={fields.currencyCode}>
@@ -194,7 +192,7 @@ export function CreateTripSheet({
                 value={currencyCode}
                 onChange={(e) => setCurrencyCode(e.target.value)}
                 aria-label="Currency"
-                className={INPUT_CLASS}
+                className={CONTROL_CLASS}
               >
                 {CURRENCIES.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -206,13 +204,12 @@ export function CreateTripSheet({
           </div>
 
           <Field label="Budget (optional)" error={fields.budget}>
-            <input
+            <TextInput
               inputMode="decimal"
               value={budget}
               onChange={(e) => setBudget(e.target.value)}
               placeholder="0.00"
               aria-label="Budget"
-              className={INPUT_CLASS}
             />
           </Field>
 
@@ -226,17 +223,10 @@ export function CreateTripSheet({
                 {friends.map((f) => {
                   const on = friendIds.includes(f.id)
                   return (
-                    <button
+                    <TogglePill
                       key={f.id}
-                      type="button"
+                      pressed={on}
                       onClick={() => toggleFriend(f.id)}
-                      aria-pressed={on}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
-                        on
-                          ? 'border-transparent bg-primary/10 text-foreground'
-                          : 'border-input text-muted-foreground hover:text-foreground',
-                      )}
                     >
                       <span
                         className={cn(
@@ -247,7 +237,7 @@ export function CreateTripSheet({
                         aria-hidden
                       />
                       {f.displayName}
-                    </button>
+                    </TogglePill>
                   )
                 })}
                 {others.map((o) => (
