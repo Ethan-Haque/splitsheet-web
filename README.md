@@ -2,7 +2,7 @@
 
 Split trip expenses with friends in a spreadsheet-style ledger: one tab per person, weighted/percent/exact splits, live balances, and a settle-up plan with the fewest transfers. Import a card statement CSV, invite companions with a link (even before they have an account), and record payments as people square up.
 
-The UI is this repo. All persistence lives in a separate REST API, [`expense-spliiter-backend`](https://github.com/Ethan-Haque/expense-spliiter-backend) (Express 5 + PostgreSQL, cookie sessions). Run it first or the app has nothing to talk to.
+The UI is this repo. All persistence lives in a separate REST API, [`splitsheet-api`](https://github.com/Ethan-Haque/splitsheet-api) (Express 5 + PostgreSQL, cookie sessions). Run it first or the app has nothing to talk to.
 
 Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailwind v4, and vitest.
 

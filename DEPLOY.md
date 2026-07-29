@@ -1,6 +1,6 @@
 # Deploying the frontend on Coolify
 
-The frontend and the API (`expense-spliiter-backend`) are deployed as two Coolify
+The frontend and the API (`splitsheet-api`) are deployed as two Coolify
 applications. They must be served as **subdomains of the same parent domain**
 (e.g. `app.example.com` and `api.example.com`) — the API's session cookie uses
 `SameSite=Lax`, which browsers only send when both sites share a registrable domain.
@@ -21,7 +21,7 @@ applications. They must be served as **subdomains of the same parent domain**
 
 ## After deploying
 
-- Deploy the backend first (see `DEPLOY.md` in `expense-spliiter-backend`) and set its
+- Deploy the backend first (see `DEPLOY.md` in `splitsheet-api`) and set its
   `CORS_ORIGIN` to this app's exact origin (`https://app.<your-domain>`) and
   `COOKIE_DOMAIN` to `.<your-domain>` — otherwise login succeeds but the session
   cookie is never sent back and every request returns 401.

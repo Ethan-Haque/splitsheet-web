@@ -1,7 +1,7 @@
 # Working in this repo
 
 Splitsheet is the Next.js frontend. All persistence lives in the separate
-`expense-spliiter-backend` repo (Express 5 + PostgreSQL, cookie sessions) — start it
+`splitsheet-api` repo (Express 5 + PostgreSQL, cookie sessions) — start it
 first or there is nothing to talk to. See `README.md` for setup and architecture.
 
 ## Checks
