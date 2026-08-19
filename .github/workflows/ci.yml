@@ -19,7 +19,29 @@ jobs:
 
       - run: npm ci
 
+      # Catches UTF-8 that has been decoded as Latin-1 and re-encoded — an em
+      # dash arriving as "â€”". Editing a source file through a pipeline that
+      # assumes the Windows ANSI codepage does this, and nothing else in the
+      # build looks at text encoding: lint, tsc and next build all read the
+      # mojibake as a perfectly valid string literal.
+      # The markers are written as literal characters, not \x byte escapes:
+      # grep -P reads \xc3 as a character in a UTF-8 locale and so never matches
+      # the bytes, and it refuses to run under LC_ALL=C. Verified both ways —
+      # green on a clean tree, red on a re-broken one.
+      - name: Check source encoding
+        run: |
+          if grep -rn 'Ã\|â€\|Â' \
+              --include='*.ts' --include='*.tsx' --include='*.css' \
+              --include='*.md' \
+              --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git \
+              .; then
+            echo '::error::Mojibake found — re-save the file(s) above as UTF-8.'
+            exit 1
+          fi
+
       - run: npm run lint
+
+      - run: npx tsc --noEmit
 
       - run: npm test
 

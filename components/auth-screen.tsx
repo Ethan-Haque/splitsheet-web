@@ -85,7 +85,7 @@ export function AuthScreen({
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {mode === 'login'
-                ? 'Welcome back â€” your trips are waiting.'
+                ? 'Welcome back — your trips are waiting.'
                 : 'Track and split trip expenses with your crew.'}
             </p>
 
@@ -116,7 +116,7 @@ export function AuthScreen({
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'register' ? 'At least 8 characters' : 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢'}
+                  placeholder={mode === 'register' ? 'At least 8 characters' : '••••••••'}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   required
                   minLength={mode === 'register' ? 8 : undefined}
@@ -132,7 +132,7 @@ export function AuthScreen({
 
             <Button type="submit" disabled={pending} className="mt-5 w-full">
               {pending
-                ? 'One momentâ€¦'
+                ? 'One moment…'
                 : mode === 'login'
                   ? 'Sign in'
                   : 'Create account'}

@@ -7,6 +7,8 @@ import { useErrorToast } from '@/components/ui/toast'
 import { IconButton } from '@/components/ui/icon-button'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import { CONTROL_BASE } from '@/components/ui/field'
+import { cn } from '@/lib/utils'
 import { PersonAvatar } from '@/components/person-avatar'
 
 /** Compact relative time; rendered client-side only, so Date.now() is safe. */
@@ -124,7 +126,7 @@ export function CommentThread({
             maxLength={2000}
             placeholder="Add a comment…"
             aria-label="Add a comment"
-            className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+            className={cn(CONTROL_BASE, 'h-8 min-w-0 flex-1 px-2.5')}
           />
           <Button
             type="submit"

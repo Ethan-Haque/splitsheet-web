@@ -186,6 +186,14 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   /**
+   * Stable across renders on purpose. The realtime store hangs its EventSource
+   * effect off this, so an inline `() => loadSummaries()` in the context value
+   * below would give it a new identity on every trip mutation — reconnecting
+   * the stream on every keystroke of a rename, and dropping events in each gap.
+   */
+  const reloadTrips = useCallback(() => loadSummaries(), [loadSummaries])
+
+  /**
    * Fetches (or with `since`, polls) the open trip. Ignores the response if
    * the user navigated away or mutated locally while it was in flight.
    */
@@ -393,7 +401,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       summaries: summaries ?? [],
       summariesLoaded: summaries !== null,
       loadError,
-      reloadTrips: () => loadSummaries(),
+      reloadTrips,
       openTrip,
       openTripStatus,
       openTripError,
@@ -536,7 +544,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       openTripError,
       setOpenTripId,
       reloadOpenTrip,
-      loadSummaries,
+      reloadTrips,
       patchTrip,
       applyServerEvent,
     ],

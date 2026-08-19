@@ -23,6 +23,23 @@ import type { ServerEvent } from '@/lib/realtime-events'
 
 type CommentEvent = Extract<ServerEvent, { type: 'comment:upsert' | 'comment:delete' }>
 
+/** Cap on the realtime-event dedupe window; see `appliedEvents` below. */
+const MAX_APPLIED_EVENTS = 500
+
+/**
+ * Trims the dedupe window back to its cap. A redelivery arrives within seconds
+ * of the original, so only a recent window is worth remembering. Insertion
+ * order is arrival order, which makes the oldest key the first one Set
+ * iteration yields.
+ */
+function forgetOldestApplied(seen: Set<string>): void {
+  while (seen.size > MAX_APPLIED_EVENTS) {
+    const oldest = seen.values().next()
+    if (oldest.done) break
+    seen.delete(oldest.value)
+  }
+}
+
 type CommentsContextValue = {
   /** Comment counts by expense id (across whichever trips have been opened). */
   counts: Record<string, number>
@@ -137,6 +154,7 @@ export function CommentsProvider({ children }: { children: React.ReactNode }) {
           : `delete:${event.commentId}`
       if (appliedEvents.current.has(key)) return
       appliedEvents.current.add(key)
+      forgetOldestApplied(appliedEvents.current)
 
       if (event.type === 'comment:upsert') {
         const { comment } = event

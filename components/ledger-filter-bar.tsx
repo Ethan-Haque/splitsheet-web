@@ -10,6 +10,7 @@ import {
   type LedgerSort,
 } from '@/lib/ledger-filter'
 import { buttonVariants } from '@/components/ui/button'
+import { CONTROL_BASE } from '@/components/ui/field'
 import { PersonAvatar } from '@/components/person-avatar'
 
 const SORT_LABEL: Record<LedgerSort['key'], string> = {
@@ -71,7 +72,7 @@ export function LedgerFilterBar({
           onChange={(e) => onFilterChange({ ...filter, text: e.target.value })}
           placeholder="Search descriptions"
           aria-label="Search expense descriptions"
-          className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+          className={cn(CONTROL_BASE, 'h-9 w-full pl-8 pr-3')}
         />
       </label>
 
@@ -123,7 +124,7 @@ export function LedgerFilterBar({
                 onChange={(e) =>
                   onFilterChange({ ...filter, from: e.target.value || undefined })
                 }
-                className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground outline-none focus:border-ring"
+                className={cn(CONTROL_BASE, 'px-2 py-1')}
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -134,7 +135,7 @@ export function LedgerFilterBar({
                 onChange={(e) =>
                   onFilterChange({ ...filter, to: e.target.value || undefined })
                 }
-                className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground outline-none focus:border-ring"
+                className={cn(CONTROL_BASE, 'px-2 py-1')}
               />
             </label>
           </div>

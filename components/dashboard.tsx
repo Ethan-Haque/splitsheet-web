@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm-dialog'
-import { TextInput } from '@/components/ui/field'
+import { CONTROL_BASE, TextInput } from '@/components/ui/field'
 import { IconButton } from '@/components/ui/icon-button'
 import { useErrorToast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
@@ -126,7 +126,7 @@ export function Dashboard({
               }}
               placeholder="Search trips"
               aria-label="Search trips"
-              className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+              className={cn(CONTROL_BASE, 'w-full py-1.5 pl-8 pr-3')}
             />
           </div>
 
@@ -431,14 +431,16 @@ function JoinTripRow({
   return (
     <div className="mt-4 rounded-lg border border-border bg-card p-3">
       <div className="flex items-center gap-2">
-        <input
+        <TextInput
           autoFocus
           value={code}
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={submitKeys(join, onClose)}
           placeholder="Paste an invite link or code"
           aria-label="Invite link or code"
-          className="w-full max-w-xs rounded-md border border-border bg-background px-3 py-1.5 font-mono text-sm text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground focus:border-ring"
+          // Codes are read character by character, but the prompt to paste one
+          // reads better in the body face.
+          className="max-w-xs font-mono placeholder:font-sans"
         />
         <Button size="sm" onClick={join} disabled={busy || code.trim() === ''}>
           {busy ? 'Joining…' : 'Join'}

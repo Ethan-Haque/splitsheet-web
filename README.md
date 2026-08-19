@@ -1,6 +1,6 @@
 # Splitsheet
 
-Split trip expenses with friends in a spreadsheet-style ledger: one tab per person, weighted/percent/exact splits, live balances, and a settle-up plan with the fewest transfers. Import a card statement CSV, invite companions with a link (even before they have an account), and record payments as people square up.
+Split trip expenses with friends in a spreadsheet-style ledger: one tab per person, weighted/percent/exact splits, live balances, and a greedy settle-up plan that clears everyone in near-minimal transfers. Import a card statement CSV, invite companions with a link (even before they have an account), and record payments as people square up.
 
 The UI is this repo. All persistence lives in a separate REST API, [`splitsheet-api`](https://github.com/Ethan-Haque/splitsheet-api) (Express 5 + PostgreSQL, cookie sessions). Run it first or the app has nothing to talk to.
 
@@ -15,7 +15,7 @@ Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailw
   </tr>
   <tr>
     <td>Trips dashboard: net position across every trip.</td>
-    <td>Balances, insights, and the minimal-transfer settle-up plan.</td>
+    <td>Balances, insights, and the greedy settle-up plan.</td>
   </tr>
 </table>
 
@@ -23,7 +23,7 @@ Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailw
 
 - **Trips** with members, statuses (upcoming/active/settled), covers, and a currency picker.
 - **Expenses** split equally, by share weights, by percent, or by exact amounts. Cent allocation uses largest-remainder rounding, so every ledger shows the same numbers.
-- **Balances & settle-up**: net balance per person and a greedy minimal-transfer plan; suggested transfers can be recorded as actual payments.
+- **Balances & settle-up**: net balance per person and a greedy settle-up plan; suggested transfers can be recorded as actual payments. True minimization of the transfer count is NP-hard, so the plan is near-minimal rather than provably optimal — see the note on `computeSettlements`.
 - **Direct charges** (person-to-person IOUs) outside shared expenses.
 - **Budgets**: an overall trip target and optional per-category caps, with progress bars, a remaining/over figure, and an on-track / ahead-of-pace / over-budget read against the trip dates.
 - **Receipts**: attach a photo to any expense; thumbnail in the ledger, full-size lightbox on click.
@@ -64,7 +64,7 @@ npm run dev                  # http://localhost:3000
 - `app/` — App Router. The `(app)` group holds the authenticated shell: `/` is the trips dashboard, `/trips/[tripId]` a trip workspace, `/trips/new` the create form. `/join/[code]` is the public invite landing page.
 - `components/` — client components; `expense-splitter.tsx` is the per-trip workspace, `ledger.tsx` the spreadsheet surface, `components/ui/` the button/field/toast/confirm-dialog primitives.
 - `lib/api.ts` — the only network layer: typed `fetch` wrappers against the backend, cookie-session auth, `ApiError` with per-field validation messages.
-- `lib/expense-data.ts` — the money math (shares/exact splits, balances, greedy settlements), computed client-side; the backend stores raw data only. Covered by `test/expense-data.test.ts`.
+- `lib/expense-data.ts` — the money math (shares/exact splits, balances, greedy near-minimal settlements), computed client-side; the backend stores raw data only. Covered by `test/expense-data.test.ts`.
 - `lib/csv-import.ts` / `lib/csv-export.ts` — statement parsing with category guessing, and ledger/settle-up export; both covered by tests.
 - `lib/trips-store.tsx`, `lib/auth-store.tsx`, `lib/friends-store.tsx`, `lib/theme-store.tsx` — React context stores. Trips apply mutations optimistically and re-fetch while the tab is visible, so shared trips converge even if the event stream drops.
 - `lib/realtime-store.tsx` / `lib/realtime-events.ts` — the `EventSource` connection, presence tracking, and reducer that folds server events into local state. Mutations are tagged with a client id so a client ignores the echo of its own change.

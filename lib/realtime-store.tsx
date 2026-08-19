@@ -48,6 +48,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   // back to back, and the server has no ordering guard, so a leave landing
   // last would delete us from presence until the next heartbeat.
   const presenceChains = useRef(new Map<string, Promise<void>>())
+  // Outside the connect effect: a re-run would otherwise reset it to false and
+  // permanently skip the gap-healing refetch below, which only ever runs on a
+  // *re*connect.
+  const everConnected = useRef(false)
 
   const sendPresence = useCallback((tripId: string, viewing: boolean, keepalive = false) => {
     const previous = presenceChains.current.get(tripId) ?? Promise.resolve()
@@ -75,7 +79,6 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     let source: EventSource | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     let retryDelay = 1000
-    let everConnected = false
     let disposed = false
 
     const connect = () => {
@@ -83,13 +86,13 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       source = new EventSource(eventsUrl(), { withCredentials: true })
       source.onopen = () => {
         retryDelay = 1000
-        if (everConnected) {
+        if (everConnected.current) {
           // The stream was down and events may have been missed; one refetch
           // heals any gap (no replay). The initial load already fetched, so
           // this is skipped on the first connect.
           reloadTrips().catch(() => {})
         }
-        everConnected = true
+        everConnected.current = true
         // Re-assert on every connect, including the first: child effects run
         // before this one, so a trip we are already viewing reported presence
         // before the stream existed and may have missed its own snapshot.

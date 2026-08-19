@@ -213,7 +213,15 @@ export function tripTotal(data: TripData): number {
 /** A suggested settle-up payment (not yet recorded). */
 export type Transfer = { from: string; to: string; amount: number }
 
-/** Greedy minimal settlement plan from net balances. */
+/**
+ * Greedy settlement plan from net balances: repeatedly pay the largest debtor
+ * into the largest creditor.
+ *
+ * Not guaranteed minimal — minimizing the transfer count reduces to subset-sum
+ * and is NP-hard. This is the O(n log n) approximation: never worse than n-1
+ * transfers, and occasionally one above optimal. Balances
+ * {a:+4, b:+3, c:-1, d:-3, e:-3} settle here in 4, where 3 would do.
+ */
 export function computeSettlements(
   data: TripData,
   balances: Record<string, number> = computeBalances(data),

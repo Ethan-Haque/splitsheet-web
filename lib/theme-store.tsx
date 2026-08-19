@@ -5,14 +5,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from 'react'
+import { THEME_STORAGE_KEY } from '@/lib/theme-key'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type ResolvedTheme = 'light' | 'dark'
 
-/** Key shared with the pre-paint script in app/layout.tsx. */
-export const THEME_STORAGE_KEY = 'theme'
+export { THEME_STORAGE_KEY }
 
 type ThemeContextValue = {
   /** The user's choice, including 'system' (follow the OS). */
@@ -75,11 +76,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setTheme(resolve(theme) === 'dark' ? 'light' : 'dark')
   }, [theme, setTheme])
 
-  return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme, toggle }}>
-      {children}
-    </ThemeContext.Provider>
+  const value = useMemo<ThemeContextValue>(
+    () => ({ theme, resolvedTheme, setTheme, toggle }),
+    [theme, resolvedTheme, setTheme, toggle],
   )
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
 export function useTheme(): ThemeContextValue {
