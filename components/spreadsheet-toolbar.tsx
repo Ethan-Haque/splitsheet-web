@@ -4,6 +4,8 @@ import { useRef } from 'react'
 import {
   ArrowLeft,
   Download,
+  Eye,
+  History,
   Plus,
   Settings2,
   Table2,
@@ -20,6 +22,7 @@ import {
 } from '@/lib/csv-export'
 import { PresenceAvatars } from '@/components/presence-avatars'
 import { formatMoney, tripTotal, type TripData } from '@/lib/expense-data'
+import { useCan } from '@/lib/trip-role'
 
 export function SpreadsheetToolbar({
   tripId,
@@ -29,6 +32,7 @@ export function SpreadsheetToolbar({
   onImportFile,
   onManagePeople,
   onTripSettings,
+  onHistory,
   onBack,
 }: {
   tripId: string
@@ -38,8 +42,11 @@ export function SpreadsheetToolbar({
   onImportFile: (file: File) => void
   onManagePeople: () => void
   onTripSettings: () => void
+  onHistory: () => void
   onBack?: () => void
 }) {
+  const canEdit = useCan('edit')
+  const canManage = useCan('manage')
   const total = tripTotal(data)
   const fileRef = useRef<HTMLInputElement>(null)
   const exportMenu = useRef<HTMLDetailsElement>(null)
@@ -75,8 +82,12 @@ export function SpreadsheetToolbar({
             <input
               aria-label="Trip name"
               value={data.name}
+              readOnly={!canManage}
               onChange={(e) => onRename(e.target.value)}
-              className="w-full truncate rounded-sm bg-transparent text-base font-semibold text-foreground outline-none focus:bg-muted focus:px-1 sm:text-lg"
+              className={cn(
+                'w-full truncate rounded-sm bg-transparent text-base font-semibold text-foreground outline-none sm:text-lg',
+                canManage && 'focus:bg-muted focus:px-1',
+              )}
             />
             <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1">
@@ -87,6 +98,12 @@ export function SpreadsheetToolbar({
                 <Table2 className="size-3.5" aria-hidden />
                 {data.expenses.length} entries
               </span>
+              {!canEdit && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">
+                  <Eye className="size-3.5" aria-hidden />
+                  View only
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -118,14 +135,25 @@ export function SpreadsheetToolbar({
               e.target.value = ''
             }}
           />
+          {canManage && (
+            <Button
+              variant="outline"
+              onClick={onTripSettings}
+              className="gap-1.5"
+              aria-label="Trip settings"
+            >
+              <Settings2 className="size-4" aria-hidden />
+              <span className="hidden lg:inline">Settings</span>
+            </Button>
+          )}
           <Button
             variant="outline"
-            onClick={onTripSettings}
+            onClick={onHistory}
             className="gap-1.5"
-            aria-label="Trip settings"
+            aria-label="Version history"
           >
-            <Settings2 className="size-4" aria-hidden />
-            <span className="hidden lg:inline">Settings</span>
+            <History className="size-4" aria-hidden />
+            <span className="hidden lg:inline">History</span>
           </Button>
           <Button
             variant="outline"
@@ -136,15 +164,17 @@ export function SpreadsheetToolbar({
             <Users className="size-4" aria-hidden />
             <span className="hidden sm:inline">People</span>
           </Button>
-          <Button
-            variant="outline"
-            onClick={() => fileRef.current?.click()}
-            className="gap-1.5"
-            aria-label="Import statement CSV"
-          >
-            <Upload className="size-4" aria-hidden />
-            <span className="hidden sm:inline">Import</span>
-          </Button>
+          {canEdit && (
+            <Button
+              variant="outline"
+              onClick={() => fileRef.current?.click()}
+              className="gap-1.5"
+              aria-label="Import statement CSV"
+            >
+              <Upload className="size-4" aria-hidden />
+              <span className="hidden sm:inline">Import</span>
+            </Button>
+          )}
           <details ref={exportMenu} className="relative">
             <summary
               className={cn(
@@ -171,11 +201,13 @@ export function SpreadsheetToolbar({
               </button>
             </div>
           </details>
-          <Button onClick={onAddExpense} className="gap-1.5">
-            <Plus className="size-4" aria-hidden />
-            <span className="hidden sm:inline">Add expense</span>
-            <span className="sm:hidden">Add</span>
-          </Button>
+          {canEdit && (
+            <Button onClick={onAddExpense} className="gap-1.5">
+              <Plus className="size-4" aria-hidden />
+              <span className="hidden sm:inline">Add expense</span>
+              <span className="sm:hidden">Add</span>
+            </Button>
+          )}
         </div>
       </div>
     </header>

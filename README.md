@@ -29,6 +29,8 @@ Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailw
 - **Receipts**: attach a photo to any expense; thumbnail in the ledger, full-size lightbox on click.
 - **CSV import**: parse a card-statement export, auto-guess categories, review and deduplicate before adding.
 - **Friends & invites**: befriend by email, add friends straight onto trips, or mint a `/join/<code>` link, including claim links that hand a ghost member's history to a new account.
+- **Roles**: owner, editor, or view-only per sheet. New invite links default to view-only, the owner can change anyone's access from People, and can list and revoke live links. A role change reaches the other person's open tab immediately.
+- **Revision history**: every change is recorded with field-level diffs. The owner can undo one change or restore the whole sheet to an earlier point, and each undo or restore is itself undoable.
 - **Realtime**: a server-sent event stream pushes other members' edits into the open trip and shows who else is viewing it, so two people editing the same ledger see each other's changes without reloading.
 - **Insights**: spending broken down by category and by person.
 - **CSV export** of the ledger and of the settle-up plan.

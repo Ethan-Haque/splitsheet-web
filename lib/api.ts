@@ -5,6 +5,7 @@ import type {
   DirectCharge,
   Expense,
   Person,
+  Role,
   Settlement,
 } from '@/lib/expense-data'
 import type { Trip, TripStatus, TripSummary } from '@/lib/trips-data'
@@ -129,8 +130,20 @@ export type NewTrip = {
   memberUserIds?: string[]
 }
 /** Either a ghost by name or a linked member by (friend) user id. */
-export type NewMember = { name: string; color?: number } | { userId: string; color?: number }
-export type InviteCode = { code: string; expiresAt: string | null }
+export type NewMember =
+  { name: string; color?: number } | { userId: string; color?: number; role?: GrantableRole }
+/** What the owner can hand out; there is one owner and it never changes. */
+export type GrantableRole = Exclude<Role, 'owner'>
+export type InviteCode = { code: string; expiresAt: string | null; role: GrantableRole }
+/** A link that still works, as the owner sees it in the share card. */
+export type ActiveInvite = {
+  code: string
+  role: GrantableRole
+  expiresAt: string | null
+  createdAt: string
+  /** The placeholder this link claims, while still unclaimed. */
+  claimName: string | null
+}
 /**
  * Public invite-link preview: enough to show the invitee what they're joining.
  * The server withholds the trip id, every amount, and all emails and account
@@ -150,6 +163,8 @@ export type InvitePreview = {
   invitedBy: string
   /** Placeholder member this link claims, if any. */
   claimName: string | null
+  /** What joining grants. */
+  role: GrantableRole
   expiresAt: string | null
 }
 export type TripPatch = Partial<
@@ -187,9 +202,62 @@ export type ActivityItem = {
   /** The other person involved (payee, member added/removed). */
   targetName?: string
   amount?: number
-  /** Bulk import: how many expenses landed. */
+  /** Bulk import: how many expenses landed; history: how many rows changed. */
   count?: number
+  /** member.role_changed: the role granted. */
+  role?: string
+  /** history.*: the entry that was undone or restored to. */
+  of?: ActivityRef
+  /** history.restored: the sheet as it was just after or just before `of`. */
+  position?: 'after' | 'before'
+  /** history.reverted: this undid an undo, so `of` is back in force. */
+  redo?: true
   createdAt: string
+}
+
+/** The entry a history.* entry acted on, as it read when that happened. */
+export type ActivityRef = Pick<
+  ActivityItem,
+  'type' | 'actorName' | 'description' | 'fromName' | 'targetName' | 'amount' | 'count' | 'role'
+> & {
+  /** An undone restore's own point, one level deep. */
+  of?: ActivityRef
+  position?: 'after' | 'before'
+}
+
+export type HistoryEntity = 'trip' | 'expense' | 'charge' | 'settlement' | 'member'
+
+/** One row's before/after in API units (dollars); null before = added, null after = removed. */
+export type HistoryChange = {
+  entity: HistoryEntity
+  id: string
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+}
+
+/** An activity entry with the row changes that make it undoable. */
+export type HistoryItem = ActivityItem & {
+  /** For history.* entries: the entry that was undone or restored to. */
+  refId: string | null
+  /** The owner can undo this entry on its own. */
+  revertible: boolean
+  /** Set while a later undo or restore has taken this entry's effect back out. */
+  superseded: {
+    kind: 'undone' | 'rolled_back'
+    byActivityId: string
+    actorName: string
+    createdAt: string
+  } | null
+  /** History reaches back far enough to restore the sheet to right after it. */
+  restorable: boolean
+  changes: HistoryChange[]
+}
+
+export type HistoryPage = {
+  items: HistoryItem[]
+  /** Names for every member id the page mentions, removed members included. */
+  memberNames: Record<string, string>
+  hasMore: boolean
 }
 
 /** Ephemeral "I'm looking at / typing in this trip" report. */
@@ -224,6 +292,30 @@ export const api = {
     request<Person>(`/api/trips/${tripId}/members`, { method: 'POST', json: body }),
   removeMember: (tripId: string, memberId: string) =>
     request<void>(`/api/trips/${tripId}/members/${memberId}`, { method: 'DELETE' }),
+  setMemberRole: (tripId: string, memberId: string, role: GrantableRole) =>
+    request<Person>(`/api/trips/${tripId}/members/${memberId}`, {
+      method: 'PATCH',
+      json: { role },
+    }),
+
+  listHistory: (tripId: string, opts: { before?: string; limit?: number } = {}) => {
+    const params = new URLSearchParams()
+    if (opts.before) params.set('before', opts.before)
+    if (opts.limit) params.set('limit', String(opts.limit))
+    const query = params.toString()
+    return request<HistoryPage>(`/api/trips/${tripId}/history${query ? `?${query}` : ''}`)
+  },
+  /** Undoes one entry; resolves to the whole trip as it now stands. */
+  revertChange: (tripId: string, activityId: string) =>
+    request<Trip>(`/api/trips/${tripId}/history/${activityId}/revert`, {
+      method: 'POST',
+    }),
+  /** Puts the sheet back as it was right after (or just before) an entry. */
+  restoreTo: (tripId: string, activityId: string, position: 'after' | 'before' = 'after') =>
+    request<Trip>(`/api/trips/${tripId}/history/restore`, {
+      method: 'POST',
+      json: { activityId, position },
+    }),
 
   listFriends: () => request<Friend[]>('/api/friends'),
   addFriend: (email: string) =>
@@ -238,8 +330,12 @@ export const api = {
 
   createInvite: (
     tripId: string,
-    body: { expiresInDays?: number; claimMemberId?: string } = {},
+    body: { expiresInDays?: number; claimMemberId?: string; role?: GrantableRole } = {},
   ) => request<InviteCode>(`/api/trips/${tripId}/invites`, { method: 'POST', json: body }),
+  listInvites: (tripId: string) =>
+    request<{ items: ActiveInvite[] }>(`/api/trips/${tripId}/invites`),
+  revokeInvite: (tripId: string, code: string) =>
+    request<void>(`/api/trips/${tripId}/invites/${encodeURIComponent(code)}`, { method: 'DELETE' }),
   previewInvite: (code: string) =>
     request<InvitePreview>(`/api/invites/${encodeURIComponent(code)}`),
   acceptInvite: (code: string) =>

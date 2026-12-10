@@ -19,7 +19,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { status } = useAuth()
 
   if (status === 'loading') return <CenteredNote>Loading…</CenteredNote>
-  if (status === 'signedOut') return <AuthScreen />
+  if (status === 'signedOut') {
+    // The landing page's sign-up links arrive as /?signup. Auth resolves on the
+    // client only (status starts at 'loading'), so window is safe to read here
+    // and useSearchParams' Suspense requirement is avoided.
+    const signup = new URLSearchParams(window.location.search).has('signup')
+    return <AuthScreen defaultMode={signup ? 'register' : 'login'} />
+  }
 
   return (
     <TripsProvider>

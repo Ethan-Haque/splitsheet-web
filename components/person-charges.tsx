@@ -12,6 +12,7 @@ import {
 } from '@/lib/expense-data'
 import { Button } from '@/components/ui/button'
 import { AddChargeRow } from '@/components/add-charge-row'
+import { useCan } from '@/lib/trip-role'
 import {
   COL,
   LEDGER_ROW,
@@ -33,6 +34,7 @@ export function PersonCharges({
   onDeleteCharge: (id: string) => void
 }) {
   const [adding, setAdding] = useState(false)
+  const canEdit = useCan('edit')
 
   const myCharges = data.charges.filter(
     (c) => c.from === person.id || c.to === person.id,
@@ -50,7 +52,7 @@ export function PersonCharges({
             equal splits.
           </p>
         </div>
-        {!adding && (
+        {!adding && canEdit && (
           <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="shrink-0 gap-1">
             <Plus className="size-4" aria-hidden />
             Add charge
@@ -59,7 +61,7 @@ export function PersonCharges({
       </div>
 
       <LedgerCard>
-        {adding && (
+        {adding && canEdit && (
           <AddChargeRow
             data={data}
             person={person}
@@ -110,10 +112,12 @@ export function PersonCharges({
                     {c.description}
                   </span>
                   {amount}
-                  <RowDeleteButton
-                    label={`Delete charge ${c.description}`}
-                    onClick={() => onDeleteCharge(c.id)}
-                  />
+                  {canEdit && (
+                    <RowDeleteButton
+                      label={`Delete charge ${c.description}`}
+                      onClick={() => onDeleteCharge(c.id)}
+                    />
+                  )}
                 </div>
                 {direction}
               </div>
@@ -126,10 +130,12 @@ export function PersonCharges({
                 <span className={cn(COL.money, 'flex justify-end')}>
                   {amount}
                 </span>
-                <RowDeleteButton
-                  label={`Delete charge ${c.description}`}
-                  onClick={() => onDeleteCharge(c.id)}
-                />
+                {canEdit && (
+                  <RowDeleteButton
+                    label={`Delete charge ${c.description}`}
+                    onClick={() => onDeleteCharge(c.id)}
+                  />
+                )}
               </div>
             </div>
           )

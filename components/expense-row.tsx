@@ -17,6 +17,7 @@ import { viewerPerson } from '@/components/presence-avatars'
 import { CommentThread } from '@/components/comment-thread'
 import { Lightbox } from '@/components/ui/lightbox'
 import { assetUrl } from '@/lib/api'
+import { useCan } from '@/lib/trip-role'
 import {
   COL,
   LEDGER_ROW,
@@ -109,6 +110,7 @@ export function ExpenseRow({
 }) {
   const [zoom, setZoom] = useState(false)
   const [showComments, setShowComments] = useState(false)
+  const canEdit = useCan('edit')
   const payer = personById(data, e.paidBy)
   const editorPerson = editor ? viewerPerson(data, editor) : null
   const drafts = editor?.editing?.drafts ?? {}
@@ -189,11 +191,15 @@ export function ExpenseRow({
           <span className="font-mono tabular-nums text-foreground">
             {amountText}
           </span>
-          <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
-          <RowDeleteButton
-            label={`Delete ${e.description}`}
-            onClick={() => onDelete(e.id)}
-          />
+          {canEdit && (
+            <>
+              <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
+              <RowDeleteButton
+                label={`Delete ${e.description}`}
+                onClick={() => onDelete(e.id)}
+              />
+            </>
+          )}
         </Cell>
         <Cell className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className="font-mono">{formatDate(date)}</span>
@@ -243,11 +249,15 @@ export function ExpenseRow({
           {amountText}
         </Cell>
         <Cell className={cn(COL.actions, 'flex items-center justify-end gap-1')}>
-          <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
-          <RowDeleteButton
-            label={`Delete ${e.description}`}
-            onClick={() => onDelete(e.id)}
-          />
+          {canEdit && (
+            <>
+              <RowEditButton label={`Edit ${e.description}`} onClick={onEdit} />
+              <RowDeleteButton
+                label={`Delete ${e.description}`}
+                onClick={() => onDelete(e.id)}
+              />
+            </>
+          )}
         </Cell>
       </div>
 

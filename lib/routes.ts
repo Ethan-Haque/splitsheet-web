@@ -1,7 +1,7 @@
 import type { TripData } from '@/lib/expense-data'
 
 /** Full-screen views that sit above the open sheet rather than replacing it. */
-export type TripView = 'settings' | 'people'
+export type TripView = 'settings' | 'people' | 'history'
 
 /** URL for a trip's workspace, optionally deep-linking a person's sheet and an
     open view. The sheet stays in the URL underneath a view so Back restores it. */
@@ -32,5 +32,5 @@ export function parseSheetParam(
 
 /** Resolves a raw ?view= value, or null when it is missing or unrecognised. */
 export function parseViewParam(raw: string | null): TripView | null {
-  return raw === 'settings' || raw === 'people' ? raw : null
+  return raw === 'settings' || raw === 'people' || raw === 'history' ? raw : null
 }

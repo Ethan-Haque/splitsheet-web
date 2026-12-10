@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import NextLink from 'next/link'
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,10 +22,11 @@ import { api, ApiError, errorMessage, type ActivityItem } from '@/lib/api'
 import { parseInviteInput } from '@/lib/invites'
 import { tripPath } from '@/lib/routes'
 import { useAuth, useCurrentUser } from '@/lib/auth-store'
-import { formatMoney, type ChartColor } from '@/lib/expense-data'
+import { formatMoney } from '@/lib/expense-data'
 import { useFriends } from '@/lib/friends-store'
 import { useTrips } from '@/lib/trips-store'
 import { friendColor, PersonAvatar } from '@/components/person-avatar'
+import { ActivityRow } from '@/components/activity-row'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { submitKeys } from '@/components/money-input'
 import { TripCard } from '@/components/trip-card'
@@ -284,49 +284,15 @@ export function Dashboard({
                   Nothing yet — activity from your trips shows up here.
                 </li>
               )}
-              {activity.map((item) => {
-                const { action, detail } = activityLine(item)
-                return (
-                  <li
-                    key={item.id}
-                    className="border-b border-border last:border-b-0"
-                  >
-                    <NextLink
-                      href={tripPath(item.tripId)}
-                      className="flex items-start gap-3 px-3 py-3 transition-colors hover:bg-muted/60 focus:outline-none focus-visible:bg-muted/60"
-                    >
-                      <PersonAvatar
-                        person={{
-                          id: item.id,
-                          name: item.actorName,
-                          color: (item.actorColor ?? 1) as ChartColor,
-                        }}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm leading-snug text-foreground">
-                          <span className="font-medium">{item.actorName}</span>{' '}
-                          <span className="text-muted-foreground">{action}</span>
-                          {detail && (
-                            <>
-                              {' '}
-                              <span className="text-foreground">{detail}</span>
-                            </>
-                          )}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {item.tripName}
-                        </p>
-                      </div>
-                      {item.amount != null && (
-                        <span className="shrink-0 font-mono text-sm tabular-nums text-foreground">
-                          {formatMoney(item.amount, currencyByTrip.get(item.tripId))}
-                        </span>
-                      )}
-                    </NextLink>
-                  </li>
-                )
-              })}
+              {activity.map((item) => (
+                <ActivityRow
+                  key={item.id}
+                  item={item}
+                  currencyCode={currencyByTrip.get(item.tripId)}
+                  subtitle={item.tripName}
+                  href={tripPath(item.tripId)}
+                />
+              ))}
             </ol>
             </section>
           </aside>
@@ -359,45 +325,6 @@ function useActivityFeed(limit = 6): ActivityItem[] {
     }
   }, [limit])
   return items
-}
-
-/** Human phrasing for a feed entry: "{actor} {action} {detail}". */
-function activityLine(item: ActivityItem): { action: string; detail: string } {
-  const pair =
-    item.fromName && item.targetName ? `${item.fromName} → ${item.targetName}` : ''
-  switch (item.type) {
-    case 'expense.added':
-      return { action: 'added', detail: item.description ?? '' }
-    case 'expense.updated':
-      return { action: 'updated', detail: item.description ?? '' }
-    case 'expense.deleted':
-      return { action: 'deleted', detail: item.description ?? '' }
-    case 'expenses.imported':
-      return {
-        action: 'imported',
-        detail: `${item.count ?? 0} ${item.count === 1 ? 'expense' : 'expenses'}`,
-      }
-    case 'charge.added':
-      return { action: 'added a charge', detail: item.description ?? pair }
-    case 'charge.updated':
-      return { action: 'updated a charge', detail: item.description ?? pair }
-    case 'charge.deleted':
-      return { action: 'deleted a charge', detail: item.description ?? '' }
-    case 'settlement.added':
-      return { action: 'recorded a payment', detail: pair }
-    case 'settlement.updated':
-      return { action: 'updated a payment', detail: pair }
-    case 'settlement.deleted':
-      return { action: 'deleted a payment', detail: '' }
-    case 'member.added':
-      return { action: 'added', detail: item.targetName ?? '' }
-    case 'member.removed':
-      return { action: 'removed', detail: item.targetName ?? '' }
-    case 'member.joined':
-      return { action: 'joined the trip', detail: '' }
-    default:
-      return { action: item.type, detail: item.description ?? '' }
-  }
 }
 
 function JoinTripRow({

@@ -20,6 +20,7 @@ import type { Category } from '@/lib/expense-data'
 import { categoryBreakdown } from '@/lib/insights'
 import { useEditingByExpense, useRealtime } from '@/lib/realtime-store'
 import { useCurrentUser } from '@/lib/auth-store'
+import { useCan } from '@/lib/trip-role'
 import { useCommentCounts } from '@/lib/comments-store'
 import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
@@ -97,8 +98,8 @@ export function OverviewSheet({
   const editingByExpense = useEditingByExpense(tripId)
   const currentUserId = useCurrentUser().id
   const commentCounts = useCommentCounts(tripId)
-  const iAmOwner =
-    data.people.find((p) => p.userId === currentUserId)?.role === 'owner'
+  const canEdit = useCan('edit')
+  const canModerate = useCan('manage')
   const total = tripTotal(data)
 
   // A view over the ledger only: balances, budget, insights and the settle-up
@@ -163,7 +164,7 @@ export function OverviewSheet({
           <Caption className={COL.actions} />
         </LedgerHeaderRow>
 
-        {adding && (
+        {adding && canEdit && (
           <ExpenseFormRow
             tripId={tripId}
             data={data}
@@ -182,7 +183,9 @@ export function OverviewSheet({
 
         {data.expenses.length === 0 && !adding && (
           <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-            No expenses yet. Add your first one to start splitting.
+            {canEdit
+              ? 'No expenses yet. Add your first one to start splitting.'
+              : 'No expenses yet.'}
           </p>
         )}
 
@@ -200,7 +203,7 @@ export function OverviewSheet({
         )}
 
         {visible.map((e) =>
-          e.id === editingId ? (
+          e.id === editingId && canEdit ? (
             <ExpenseFormRow
               key={e.id}
               tripId={tripId}
@@ -224,7 +227,7 @@ export function OverviewSheet({
               editor={editingByExpense.get(e.id)?.[0]}
               commentCount={commentCounts[e.id] ?? 0}
               currentUserId={currentUserId}
-              canModerate={iAmOwner}
+              canModerate={canModerate}
               onEdit={() => setEditingId(e.id)}
               onDelete={onDelete}
             />
@@ -303,16 +306,18 @@ export function OverviewSheet({
 
       <div className="mt-8 flex items-start justify-between gap-2">
         <SheetHeading title="Settle up" />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onRecordCustomPayment}
-          className="gap-1"
-          title="Record a payment between any two people"
-        >
-          <Plus className="size-3.5" aria-hidden />
-          Record a payment
-        </Button>
+        {canEdit && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRecordCustomPayment}
+            className="gap-1"
+            title="Record a payment between any two people"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            Record a payment
+          </Button>
+        )}
       </div>
       <LedgerCard>
         {transfers.length === 0 ? (
@@ -346,16 +351,18 @@ export function OverviewSheet({
                 <span className="ml-auto font-mono font-semibold tabular-nums text-primary">
                   {formatMoney(t.amount, data.currencyCode)}
                 </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onRecordSettlement(t)}
-                  className="gap-1"
-                  title={`Record that ${from.name} paid ${to.name}`}
-                >
-                  <HandCoins className="size-3.5" aria-hidden />
-                  Mark paid
-                </Button>
+                {canEdit && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onRecordSettlement(t)}
+                    className="gap-1"
+                    title={`Record that ${from.name} paid ${to.name}`}
+                  >
+                    <HandCoins className="size-3.5" aria-hidden />
+                    Mark paid
+                  </Button>
+                )}
               </div>
             )
           })
@@ -401,14 +408,18 @@ export function OverviewSheet({
                   <span className="ml-auto font-mono tabular-nums text-foreground">
                     {formatMoney(s.amount, data.currencyCode)}
                   </span>
-                  <RowEditButton
-                    label={`Edit payment from ${from.name} to ${to.name}`}
-                    onClick={() => onEditSettlement(s)}
-                  />
-                  <RowDeleteButton
-                    label={`Delete payment from ${from.name} to ${to.name}`}
-                    onClick={() => onDeleteSettlement(s.id)}
-                  />
+                  {canEdit && (
+                    <>
+                      <RowEditButton
+                        label={`Edit payment from ${from.name} to ${to.name}`}
+                        onClick={() => onEditSettlement(s)}
+                      />
+                      <RowDeleteButton
+                        label={`Delete payment from ${from.name} to ${to.name}`}
+                        onClick={() => onDeleteSettlement(s.id)}
+                      />
+                    </>
+                  )}
                 </div>
               )
             })}

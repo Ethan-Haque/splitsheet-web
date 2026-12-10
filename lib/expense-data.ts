@@ -7,8 +7,12 @@ export type Person = {
   color: ChartColor
   /** Account id of the linked user; null/absent for ghost members. */
   userId?: string | null
-  role?: 'owner' | 'member'
+  /** Absent on locally built people (e.g. demo data), which act as editors. */
+  role?: Role
 }
+
+/** viewer: read and comment; editor: also money rows; owner: also the sheet, its people and history. */
+export type Role = 'owner' | 'editor' | 'viewer'
 
 /**
  * How an expense divides between its participants: equally, by integer share

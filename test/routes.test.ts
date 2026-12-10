@@ -38,6 +38,7 @@ describe('parseViewParam', () => {
   it('returns the known views', () => {
     expect(parseViewParam('settings')).toBe('settings')
     expect(parseViewParam('people')).toBe('people')
+    expect(parseViewParam('history')).toBe('history')
   })
 
   it('falls back to no view for anything else', () => {

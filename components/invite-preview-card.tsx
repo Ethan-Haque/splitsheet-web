@@ -73,6 +73,9 @@ export function InvitePreviewCard({ preview }: { preview: InvitePreview }) {
               <span className="font-medium text-foreground">{preview.claimName}</span>
             </p>
           )}
+          {preview.role === 'viewer' && (
+            <p className="mt-1">View-only access: you can follow along and comment.</p>
+          )}
           {expiry && <p className="mt-1">{expiry}</p>}
         </div>
       </div>

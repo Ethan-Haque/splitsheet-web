@@ -20,6 +20,7 @@ import {
   type ExpensePatch,
   type NewCharge,
   type NewExpense,
+  type GrantableRole,
   type NewMember,
   type NewSettlement,
   type SettlementPatch,
@@ -109,6 +110,11 @@ type TripsContextValue = {
   updateExpense: (tripId: string, expenseId: string, patch: ExpensePatch) => Promise<void>
   addMember: (tripId: string, member: NewMember) => Promise<Person>
   removeMember: (tripId: string, memberId: string) => Promise<void>
+  setMemberRole: (tripId: string, memberId: string, role: GrantableRole) => Promise<void>
+  /** Undoes one history entry; owner only. */
+  revertChange: (tripId: string, activityId: string) => Promise<void>
+  /** Puts the sheet back as it was right after (or just before) a history entry. */
+  restoreTo: (tripId: string, activityId: string, position?: 'after' | 'before') => Promise<void>
   /** Redeems an invite code and returns the joined trip's id. */
   joinTripByCode: (code: string) => Promise<string>
   addExpense: (tripId: string, expense: Expense) => Promise<void>
@@ -444,6 +450,25 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
           people: t.people.filter((p) => p.id !== memberId),
         }))
       },
+      setMemberRole: async (tripId, memberId, role) => {
+        const updated = await api.setMemberRole(tripId, memberId, role)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          people: t.people.map((p) => (p.id === memberId ? updated : p)),
+        }))
+      },
+      // Both answer with the whole trip, since a restore can touch any row.
+      // Other members get the same trip as a realtime snapshot.
+      revertChange: async (tripId, activityId) => {
+        const trip = await api.revertChange(tripId, activityId)
+        summariesStale.current = true
+        patchTrip(tripId, () => trip)
+      },
+      restoreTo: async (tripId, activityId, position) => {
+        const trip = await api.restoreTo(tripId, activityId, position)
+        summariesStale.current = true
+        patchTrip(tripId, () => trip)
+      },
       renameTrip: (tripId, name) => {
         // The name updates locally per keystroke; the PATCH trails behind.
         patchTrip(tripId, (t) => ({ ...t, name }))
@@ -567,6 +592,9 @@ export function useTrip(tripId: string) {
     deleteTrip,
     addMember,
     removeMember,
+    setMemberRole,
+    revertChange,
+    restoreTo,
     addExpense,
     addExpenses,
     updateExpense,
@@ -585,6 +613,11 @@ export function useTrip(tripId: string) {
       deleteTrip: () => deleteTrip(tripId),
       addMember: (member: NewMember) => addMember(tripId, member),
       removeMember: (memberId: string) => removeMember(tripId, memberId),
+      setMemberRole: (memberId: string, role: GrantableRole) =>
+        setMemberRole(tripId, memberId, role),
+      revertChange: (activityId: string) => revertChange(tripId, activityId),
+      restoreTo: (activityId: string, position?: 'after' | 'before') =>
+        restoreTo(tripId, activityId, position),
       addExpense: (expense: Expense) => addExpense(tripId, expense),
       addExpenses: (expenses: Expense[]) => addExpenses(tripId, expenses),
       updateExpense: (expenseId: string, patch: ExpensePatch) =>
@@ -607,6 +640,9 @@ export function useTrip(tripId: string) {
       deleteTrip,
       addMember,
       removeMember,
+      setMemberRole,
+      revertChange,
+      restoreTo,
       addExpense,
       addExpenses,
       updateExpense,

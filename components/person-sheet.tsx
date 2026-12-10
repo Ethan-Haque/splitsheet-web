@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
 import { PersonAvatar } from '@/components/person-avatar'
 import { PersonCharges } from '@/components/person-charges'
+import { useCan } from '@/lib/trip-role'
 import {
   COL,
   LEDGER_ROW,
@@ -51,6 +52,7 @@ export function PersonSheet({
   onDeleteCharge: (id: string) => void
   onRecordSettlement: (t: Transfer) => void
 }) {
+  const canEdit = useCan('edit')
   const net = round2(balances[person.id] ?? 0)
   const paid = totalPaidBy(data, person.id)
   const share = totalShareOf(data, person.id)
@@ -158,16 +160,18 @@ export function PersonSheet({
                 >
                   {formatMoney(s.amount, data.currencyCode)}
                 </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onRecordSettlement(s)}
-                  className="gap-1"
-                  title={`Record that ${from.name} paid ${to.name}`}
-                >
-                  <HandCoins className="size-3.5" aria-hidden />
-                  Mark paid
-                </Button>
+                {canEdit && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onRecordSettlement(s)}
+                    className="gap-1"
+                    title={`Record that ${from.name} paid ${to.name}`}
+                  >
+                    <HandCoins className="size-3.5" aria-hidden />
+                    Mark paid
+                  </Button>
+                )}
               </div>
             )
           })
