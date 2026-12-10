@@ -104,13 +104,3 @@ export function AddPersonInput({
     </div>
   )
 }
-
-/** mailto: link that opens the sender's mail app with the invite prefilled. */
-export function inviteMailto(email: string, tripName: string, url: string): string {
-  const subject = `Join "${tripName}" on Splitsheet`
-  const body =
-    `Hi! I'm tracking our trip "${tripName}" on Splitsheet and added you.\n\n` +
-    `Open this link to claim your spot — your share of the expenses is already waiting:\n\n` +
-    `${url}`
-  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-}

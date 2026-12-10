@@ -8,14 +8,14 @@ import { copyText, INVITE_EXPIRY_DAYS, inviteUrl } from '@/lib/invites'
 import { useFriends } from '@/lib/friends-store'
 import { CURRENCIES } from '@/lib/trips-data'
 import { useTrips } from '@/lib/trips-store'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
+import { useErrorToast } from '@/components/ui/toast'
 import { CONTROL_CLASS, Field, TextInput } from '@/components/ui/field'
 import { CHART_BG, friendColor } from '@/components/person-avatar'
 import { TogglePill } from '@/components/ui/toggle-pill'
 import { submitKeys } from '@/components/money-input'
 import {
   AddPersonInput,
-  inviteMailto,
   inviteMemberName,
 } from '@/components/add-person-input'
 
@@ -111,6 +111,7 @@ export function CreateTripSheet({
             const minted = await api.createInvite(trip.id, {
               claimMemberId: member.id,
               expiresInDays: INVITE_EXPIRY_DAYS,
+              email,
             })
             return { email, code: minted.code }
           } catch {
@@ -313,32 +314,49 @@ function InviteStepScreen({
   step: InviteStep
   onDone: () => void
 }) {
+  const toastError = useErrorToast()
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null)
+  const [resent, setResent] = useState<ReadonlySet<string>>(new Set())
 
   function copy(email: string, code: string) {
     void copyText(inviteUrl(code)).then((ok) => ok && setCopiedEmail(email))
+  }
+
+  function resend(email: string, code: string) {
+    api
+      .resendInvite(step.tripId, code)
+      .then(() => setResent((prev) => new Set(prev).add(email)))
+      .catch(toastError)
   }
 
   return (
     <div className="min-h-dvh bg-background">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3 sm:px-6">
-          <h1 className="text-lg font-semibold text-foreground">Send invites</h1>
+          <h1 className="text-lg font-semibold text-foreground">Invites sent</h1>
         </div>
       </header>
 
       <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
         <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
           <p className="text-sm text-foreground">
-            <span className="font-medium">{step.tripName}</span> is ready. Each
-            link below lets that person claim their spot — expense history
-            included. Links expire in {INVITE_EXPIRY_DAYS} days.
+            <span className="font-medium">{step.tripName}</span> is ready, and
+            everyone below has been emailed a link to claim their spot — expense
+            history included. Links expire in {INVITE_EXPIRY_DAYS} days.
           </p>
 
           <div className="mt-4 flex flex-col gap-4">
             {step.invites.map((inv) => (
               <div key={inv.email}>
-                <p className="text-xs font-medium text-foreground">{inv.email}</p>
+                <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  {inv.email}
+                  {inv.code !== null && (
+                    <span className="inline-flex items-center gap-0.5 font-normal text-muted-foreground">
+                      <Check className="size-3" aria-hidden />
+                      emailed
+                    </span>
+                  )}
+                </p>
                 {inv.code === null ? (
                   <p className="mt-1 text-xs text-destructive">
                     Couldn&apos;t create an invite link — invite them later from
@@ -362,16 +380,16 @@ function InviteStepScreen({
                       <Copy className="size-3.5" aria-hidden />
                       {copiedEmail === inv.email ? 'Copied' : 'Copy'}
                     </Button>
-                    <a
-                      href={inviteMailto(inv.email, step.tripName, inviteUrl(inv.code))}
-                      className={cn(
-                        buttonVariants({ variant: 'outline', size: 'sm' }),
-                        'gap-1',
-                      )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={resent.has(inv.email)}
+                      onClick={() => resend(inv.email, inv.code!)}
+                      className="gap-1"
                     >
                       <Mail className="size-3.5" aria-hidden />
-                      Email invite
-                    </a>
+                      {resent.has(inv.email) ? 'Sent again' : 'Resend email'}
+                    </Button>
                   </div>
                 )}
               </div>

@@ -120,6 +120,7 @@ function JoinGate({ code }: { code: string }) {
     return (
       <AuthScreen
         defaultMode="register"
+        next={`/join/${encodeURIComponent(code)}`}
         banner={<div className="mb-4">{card}</div>}
         aside={tease}
       />

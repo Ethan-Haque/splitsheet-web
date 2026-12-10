@@ -28,7 +28,8 @@ Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailw
 - **Budgets**: an overall trip target and optional per-category caps, with progress bars, a remaining/over figure, and an on-track / ahead-of-pace / over-budget read against the trip dates.
 - **Receipts**: attach a photo to any expense; thumbnail in the ledger, full-size lightbox on click.
 - **CSV import**: parse a card-statement export, auto-guess categories, review and deduplicate before adding.
-- **Friends & invites**: befriend by email, add friends straight onto trips, or mint a `/join/<code>` link, including claim links that hand a ghost member's history to a new account.
+- **Friends & invites**: befriend by email, add friends straight onto trips (they get an email saying so), or mint a `/join/<code>` link, including claim links that hand a ghost member's history to a new account. Adding someone by an email with no account sends them their invite link directly.
+- **Accounts by email**: sign-up is confirmed by an emailed link, and a forgotten password is reset the same way.
 - **Roles**: owner, editor, or view-only per sheet. New invite links default to view-only, the owner can change anyone's access from People, and can list and revoke live links. A role change reaches the other person's open tab immediately.
 - **Revision history**: every change is recorded with field-level diffs. The owner can undo one change or restore the whole sheet to an earlier point, and each undo or restore is itself undoable.
 - **Realtime**: a server-sent event stream pushes other members' edits into the open trip and shows who else is viewing it, so two people editing the same ledger see each other's changes without reloading.
@@ -64,20 +65,21 @@ npm run dev                  # http://localhost:3000
 
 ### End-to-end smoke test
 
-`e2e/smoke.spec.ts` drives a **deployed** app through a real browser: register, create a trip with three people, enter three expenses (including a 2:1:1 share split), then check the balances, the settle-up plan, and that all of it survives a reload.
+`e2e/smoke.spec.ts` drives a **deployed** app through a real browser: sign in, create a trip with three people, enter three expenses (including a 2:1:1 share split), then check the balances, the settle-up plan, and that all of it survives a reload.
 
 ```sh
-npm run test:e2e                                  # https://trip.ethanhaque.ca
-E2E_BASE_URL=http://localhost:3000 npm run test:e2e
+E2E_EMAIL=you@example.com E2E_PASSWORD=… npm run test:e2e        # https://trip.ethanhaque.ca
+E2E_BASE_URL=http://localhost:3000 E2E_EMAIL=… E2E_PASSWORD=… npm run test:e2e
 ```
 
-It is deliberately **not** in CI. A run writes to whatever it points at and leaves the account and trip behind — the API has no delete-account endpoint — and `POST /api/auth/register` is rate limited to 5/hour per IP. Set `E2E_EMAIL` and `E2E_PASSWORD` to sign an existing account in instead of registering.
+It needs an **already-confirmed** account (`E2E_NAME` is its display name, default `Smoke Owner`) and skips without one: new accounts can't sign in until their emailed link is followed, and registering throwaway addresses would send real mail. It is deliberately **not** in CI — a run writes to whatever it points at and leaves the trip behind.
 
 ## Architecture
 
-- `app/` — App Router. The `(app)` group holds the authenticated shell: `/` is the trips dashboard, `/trips/[tripId]` a trip workspace, `/trips/new` the create form. `/join/[code]` is the public invite landing page.
+- `app/` — App Router. The `(app)` group holds the authenticated shell: `/` is the trips dashboard, `/trips/[tripId]` a trip workspace, `/trips/new` the create form. `/join/[code]` is the public invite landing page. `/verify-email`, `/forgot-password` and `/reset-password` are the targets of emailed links; like `/join` they sit outside the auth gate.
 - `components/` — client components; `expense-splitter.tsx` is the per-trip workspace, `ledger.tsx` the spreadsheet surface, `components/ui/` the button/field/toast/confirm-dialog primitives.
-- `lib/api.ts` — the only network layer: typed `fetch` wrappers against the backend, cookie-session auth, `ApiError` with per-field validation messages.
+- `lib/api.ts` — the only network layer: typed `fetch` wrappers against the backend, cookie-session auth, `ApiError` with per-field validation messages and the server's machine-readable `code`.
+- Email (sent by the API through Maileroo): registering emails a confirmation link and signs in only once it's followed; a login refused as `email_unverified` offers to resend it. Typing an unknown email when adding people emails them a claim link, and the share card can resend it. Emailed links carry a `next` path (checked by `lib/auth-links.ts`) so an invitee lands back on their `/join` page.
 - `lib/expense-data.ts` — the money math (shares/exact splits, balances, greedy near-minimal settlements), computed client-side; the backend stores raw data only. Covered by `test/expense-data.test.ts`.
 - `lib/csv-import.ts` / `lib/csv-export.ts` — statement parsing with category guessing, and ledger/settle-up export; both covered by tests.
 - `lib/trips-store.tsx`, `lib/auth-store.tsx`, `lib/friends-store.tsx`, `lib/theme-store.tsx` — React context stores. Trips apply mutations optimistically and re-fetch while the tab is visible, so shared trips converge even if the event stream drops.

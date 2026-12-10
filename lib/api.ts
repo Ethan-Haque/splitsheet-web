@@ -29,12 +29,20 @@ export class ApiError extends Error {
   status: number
   /** Per-field validation messages, keyed like `email` or `2.amount`. */
   fields?: Record<string, string>
+  /** Machine-readable reason the server gave, e.g. `email_unverified`. */
+  code?: string
 
-  constructor(status: number, message: string, fields?: Record<string, string>) {
+  constructor(
+    status: number,
+    message: string,
+    fields?: Record<string, string>,
+    code?: string,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.fields = fields
+    this.code = code
   }
 }
 
@@ -79,12 +87,18 @@ async function request<T>(
   if (!res.ok) {
     let message = `Request failed (${res.status})`
     let fields: Record<string, string> | undefined
+    let code: string | undefined
     try {
       const body: unknown = await res.json()
       if (body && typeof body === 'object') {
-        const { error, fields: f } = body as { error?: string; fields?: Record<string, string> }
+        const {
+          error,
+          fields: f,
+          code: c,
+        } = body as { error?: string; fields?: Record<string, string>; code?: unknown }
         if (typeof error === 'string') message = error
         fields = f
+        if (typeof c === 'string') code = c
       }
     } catch {
       // Non-JSON error body; keep the generic message.
@@ -96,7 +110,7 @@ async function request<T>(
       // error rather than a spurious sign-out.
       window.dispatchEvent(new Event('api:unauthorized'))
     }
-    throw new ApiError(res.status, message, fields)
+    throw new ApiError(res.status, message, fields, code)
   }
 
   if (res.status === 204) return undefined as T
@@ -134,7 +148,13 @@ export type NewMember =
   { name: string; color?: number } | { userId: string; color?: number; role?: GrantableRole }
 /** What the owner can hand out; there is one owner and it never changes. */
 export type GrantableRole = Exclude<Role, 'owner'>
-export type InviteCode = { code: string; expiresAt: string | null; role: GrantableRole }
+export type InviteCode = {
+  code: string
+  expiresAt: string | null
+  role: GrantableRole
+  /** Where the server emailed the link, if it did. */
+  email: string | null
+}
 /** A link that still works, as the owner sees it in the share card. */
 export type ActiveInvite = {
   code: string
@@ -143,6 +163,8 @@ export type ActiveInvite = {
   createdAt: string
   /** The placeholder this link claims, while still unclaimed. */
   claimName: string | null
+  /** Where the link was emailed, if it was; resend goes back there. */
+  email: string | null
 }
 /**
  * Public invite-link preview: enough to show the invitee what they're joining.
@@ -269,11 +291,20 @@ export type PresenceReport = {
 
 export const api = {
   me: () => request<AuthUser>('/api/auth/me'),
-  register: (body: { email: string; password: string; displayName: string }) =>
-    request<AuthUser>('/api/auth/register', { method: 'POST', json: body }),
+  /** Creates the account unverified and emails a link; no session until it's followed. */
+  register: (body: { email: string; password: string; displayName: string; next?: string }) =>
+    request<{ email: string }>('/api/auth/register', { method: 'POST', json: body }),
   login: (body: { email: string; password: string }) =>
     request<AuthUser>('/api/auth/login', { method: 'POST', json: body }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  verifyEmail: (token: string) =>
+    request<AuthUser>('/api/auth/verify-email', { method: 'POST', json: { token } }),
+  resendVerification: (email: string) =>
+    request<void>('/api/auth/resend-verification', { method: 'POST', json: { email } }),
+  forgotPassword: (email: string) =>
+    request<void>('/api/auth/forgot-password', { method: 'POST', json: { email } }),
+  resetPassword: (token: string, password: string) =>
+    request<AuthUser>('/api/auth/reset-password', { method: 'POST', json: { token, password } }),
 
   listTrips: () => request<Trip[]>('/api/trips'),
   listTripSummaries: () => request<TripSummary[]>('/api/trips?view=summary'),
@@ -330,8 +361,18 @@ export const api = {
 
   createInvite: (
     tripId: string,
-    body: { expiresInDays?: number; claimMemberId?: string; role?: GrantableRole } = {},
+    body: {
+      expiresInDays?: number
+      claimMemberId?: string
+      role?: GrantableRole
+      /** Also email the link to this address. */
+      email?: string
+    } = {},
   ) => request<InviteCode>(`/api/trips/${tripId}/invites`, { method: 'POST', json: body }),
+  resendInvite: (tripId: string, code: string) =>
+    request<void>(`/api/trips/${tripId}/invites/${encodeURIComponent(code)}/resend`, {
+      method: 'POST',
+    }),
   listInvites: (tripId: string) =>
     request<{ items: ActiveInvite[] }>(`/api/trips/${tripId}/invites`),
   revokeInvite: (tripId: string, code: string) =>

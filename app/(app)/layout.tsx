@@ -23,8 +23,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // The landing page's sign-up links arrive as /?signup. Auth resolves on the
     // client only (status starts at 'loading'), so window is safe to read here
     // and useSearchParams' Suspense requirement is avoided.
-    const signup = new URLSearchParams(window.location.search).has('signup')
-    return <AuthScreen defaultMode={signup ? 'register' : 'login'} />
+    const { pathname, search } = window.location
+    const signup = new URLSearchParams(search).has('signup')
+    // A new account signs in from its emailed link, in what may be another
+    // tab; carrying the deep link through keeps it from landing on /.
+    const next = pathname === '/' ? undefined : pathname + search
+    return <AuthScreen defaultMode={signup ? 'register' : 'login'} next={next} />
   }
 
   return (

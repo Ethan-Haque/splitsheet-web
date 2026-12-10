@@ -1,22 +1,22 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 /**
- * Drives a deployed Splitsheet end to end: register, build a trip, enter three
+ * Drives a deployed Splitsheet end to end: sign in, build a trip, enter three
  * expenses, and check the balances and settle-up plan the app computes from
  * them. Defaults to production (see `playwright.config.ts`), so a run leaves a
- * real account and a real trip behind - the API has no delete-account
- * endpoint. Both are printed at the end so they can be opened by hand.
+ * real trip behind, printed at the end so it can be opened by hand.
  *
- * Set E2E_EMAIL/E2E_PASSWORD to sign an existing account in instead of
- * registering: `POST /api/auth/register` is rate limited to 5/hour per IP.
+ * Needs E2E_EMAIL/E2E_PASSWORD for an already-confirmed account. A new account
+ * can't sign in until its emailed link is followed, and registering a
+ * throwaway address would send real mail that bounces.
  */
 
 const stamp = Date.now().toString(36)
-const reusing = Boolean(process.env.E2E_EMAIL && process.env.E2E_PASSWORD)
-const email = process.env.E2E_EMAIL ?? `splitsheet-smoke-${stamp}@example.com`
-const password = process.env.E2E_PASSWORD ?? `smoke-pw-${stamp}`
+const email = process.env.E2E_EMAIL ?? ''
+const password = process.env.E2E_PASSWORD ?? ''
 
-const OWNER = 'Smoke Owner'
+// The account's display name: the owner's balance card is found by it.
+const OWNER = process.env.E2E_NAME ?? 'Smoke Owner'
 const BLAKE = 'Blake'
 const CASEY = 'Casey'
 const tripName = `Smoke Test ${stamp}`
@@ -124,6 +124,11 @@ async function expectBalances(): Promise<void> {
 test.describe.configure({ mode: 'serial' })
 
 test.describe('live smoke', () => {
+  test.skip(
+    !email || !password,
+    'Set E2E_EMAIL and E2E_PASSWORD to a confirmed account on the target.',
+  )
+
   test.beforeAll(async ({ browser }) => {
     context = await browser.newContext()
     page = await context.newPage()
@@ -152,8 +157,7 @@ test.describe('live smoke', () => {
         '',
         'Left behind on the target:',
         `  trip:     ${tripUrl}`,
-        `  email:    ${email}`,
-        `  password: ${reusing ? '(supplied via E2E_PASSWORD)' : password}`,
+        `  account:  ${email}`,
         '',
       ].join('\n'),
     )
@@ -165,15 +169,9 @@ test.describe('live smoke', () => {
   })
 
   test('authenticates', async () => {
-    if (!reusing) {
-      await page.getByRole('button', { name: 'Create one' }).click()
-      await page.getByLabel('Name').fill(OWNER)
-    }
     await page.getByLabel('Email').fill(email)
     await page.getByLabel('Password').fill(password)
-    await page
-      .getByRole('button', { name: reusing ? 'Sign in' : 'Create account' })
-      .click()
+    await page.getByRole('button', { name: 'Sign in' }).click()
 
     // The auth screen lives at '/', so a URL check passes while still logged
     // out. The dashboard and the session cookie are the real signals.

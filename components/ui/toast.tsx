@@ -90,8 +90,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** Module-local: every caller so far wants useErrorToast. Export when one doesn't. */
-function useToast(): ToastContextValue['toast'] {
+export function useToast(): ToastContextValue['toast'] {
   const ctx = useContext(ToastContext)
   if (!ctx) throw new Error('useToast must be used within a ToastProvider')
   return ctx.toast

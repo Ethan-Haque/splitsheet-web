@@ -17,19 +17,15 @@ import type { Person, TripData } from '@/lib/expense-data'
 import { ROLE_LABEL } from '@/lib/permissions'
 import { useCan } from '@/lib/trip-role'
 import { Badge } from '@/components/ui/badge'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { CONTROL_BASE } from '@/components/ui/field'
 import { useConfirm } from '@/components/ui/confirm-dialog'
-import { useErrorToast } from '@/components/ui/toast'
+import { useErrorToast, useToast } from '@/components/ui/toast'
 import { LedgerCard, RowDeleteButton, SheetHeader, Stat } from '@/components/ledger'
 import { CHART_BG, friendColor, PersonAvatar } from '@/components/person-avatar'
-import {
-  AddPersonInput,
-  inviteMailto,
-  inviteMemberName,
-} from '@/components/add-person-input'
+import { AddPersonInput, inviteMemberName } from '@/components/add-person-input'
 
-type MintedInvite = InviteCode & { forName?: string; forEmail?: string }
+type MintedInvite = InviteCode & { forName?: string }
 
 export function PeopleSheet({
   tripId,
@@ -50,6 +46,7 @@ export function PeopleSheet({
   const { friends, loaded: friendsLoaded } = useFriends()
   const confirm = useConfirm()
   const toastError = useErrorToast()
+  const toast = useToast()
   const canEdit = useCan('edit')
   const canManage = useCan('manage')
 
@@ -98,18 +95,27 @@ export function PeopleSheet({
     }
   }
 
-  async function mint(claimMember?: Person, forEmail?: string) {
+  async function mint(claimMember?: Person, email?: string) {
     const minted = await api.createInvite(tripId, {
       expiresInDays: INVITE_EXPIRY_DAYS,
       // A claim link stands in for someone already splitting the trip, so it
       // keeps the server's editor default.
       ...(claimMember ? { claimMemberId: claimMember.id } : { role: linkRole }),
+      ...(email ? { email } : {}),
     })
-    setInvite({ ...minted, forName: claimMember?.name, forEmail })
+    setInvite({ ...minted, forName: claimMember?.name })
+    if (minted.email) toast(`Invite emailed to ${minted.email}`)
     loadInvites()
     // If the clipboard is unavailable (non-secure context), the link stays
     // visible below.
     setCopied(await copyText(inviteUrl(minted.code)))
+  }
+
+  function resend(code: string, email: string) {
+    return run(async () => {
+      await api.resendInvite(tripId, code)
+      toast(`Invite sent again to ${email}`)
+    })
   }
 
   async function revoke(link: ActiveInvite) {
@@ -315,17 +321,17 @@ export function PeopleSheet({
                   <Copy className="size-3.5" aria-hidden />
                   {copied ? 'Copied' : 'Copy'}
                 </Button>
-                {invite.forEmail && (
-                  <a
-                    href={inviteMailto(invite.forEmail, data.name, inviteUrl(invite.code))}
-                    className={cn(
-                      buttonVariants({ variant: 'outline', size: 'sm' }),
-                      'gap-1',
-                    )}
+                {invite.email && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void resend(invite.code, invite.email!)}
+                    className="gap-1"
                   >
                     <Mail className="size-3.5" aria-hidden />
-                    Email invite
-                  </a>
+                    Resend email
+                  </Button>
                 )}
               </>
             )}
@@ -336,6 +342,7 @@ export function PeopleSheet({
                 ? `Anyone who opens this link becomes ${invite.forName}, history included.`
                 : `Anyone who opens this link joins as a new member (${ROLE_LABEL[invite.role].toLowerCase()}).`}{' '}
               Expires in {INVITE_EXPIRY_DAYS} days.
+              {invite.email && ` Emailed to ${invite.email}.`}
             </p>
           )}
           {activeInvites && activeInvites.length > 0 && (
@@ -352,10 +359,26 @@ export function PeopleSheet({
                     {link.claimName && (
                       <span className="truncate text-muted-foreground">claims {link.claimName}</span>
                     )}
+                    {link.email && (
+                      <span className="hidden truncate text-muted-foreground sm:inline">
+                        {link.email}
+                      </span>
+                    )}
                     <Badge>{ROLE_LABEL[link.role]}</Badge>
                     <span className="hidden text-muted-foreground sm:inline">
                       {expiryLabel(link.expiresAt) ?? 'Never expires'}
                     </span>
+                    {link.email && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void resend(link.code, link.email!)}
+                        aria-label={`Resend invite to ${link.email}`}
+                      >
+                        Resend
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
