@@ -58,8 +58,20 @@ npm run dev                  # http://localhost:3000
 | `npm run build` / `npm start` | production build and serve |
 | `npm run lint` | ESLint |
 | `npm test` / `npm run test:watch` | vitest unit tests for the money math and CSV parser |
+| `npm run test:e2e` | Playwright smoke test against a **deployed** app — see below |
 
 **Windows note:** on machines where Application Control blocks the native SWC binaries, use `npm run dev -- --webpack` and `npm run build -- --webpack`. CI and Docker builds (Linux) use the default toolchain. If `npm test` ever fails with an esbuild spawn error for the same reason, add `"overrides": { "esbuild": "npm:esbuild-wasm@<matching version>" }` to `package.json` and reinstall. Tests run in CI regardless.
+
+### End-to-end smoke test
+
+`e2e/smoke.spec.ts` drives a **deployed** app through a real browser: register, create a trip with three people, enter three expenses (including a 2:1:1 share split), then check the balances, the settle-up plan, and that all of it survives a reload.
+
+```sh
+npm run test:e2e                                  # https://trip.ethanhaque.ca
+E2E_BASE_URL=http://localhost:3000 npm run test:e2e
+```
+
+It is deliberately **not** in CI. A run writes to whatever it points at and leaves the account and trip behind — the API has no delete-account endpoint — and `POST /api/auth/register` is rate limited to 5/hour per IP. Set `E2E_EMAIL` and `E2E_PASSWORD` to sign an existing account in instead of registering.
 
 ## Architecture
 
