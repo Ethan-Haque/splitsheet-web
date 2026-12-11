@@ -1,36 +1,18 @@
-# Deploying the frontend on Coolify
+# Deploying
 
-The frontend and the API (`splitsheet-api`) are deployed as two Coolify
-applications. They must be served as **subdomains of the same parent domain**
-(`trip.ethanhaque.ca` and `trip-api.ethanhaque.ca`) — the API's session cookie uses
-`SameSite=Lax`, which browsers only send when both sites share a registrable domain.
+The frontend and the API ([splitsheet-api](https://github.com/Ethan-Haque/splitsheet-api)) run as two Coolify applications. They need to be on subdomains of the same parent domain, for example `trip.ethanhaque.ca` and `trip-api.ethanhaque.ca`. The session cookie is `SameSite=Lax`, so browsers only send it when both sites share a registrable domain.
 
 ## Coolify setup
 
-1. **New Application** → this Git repository, branch `master`.
-2. **Build Pack**: Dockerfile (the `Dockerfile` at the repo root).
-3. **Environment variable** (must be marked as a **Build Variable** — it is inlined
-   into the JS bundle during `next build` and does nothing at runtime):
-
-   | Variable | Value |
-   | --- | --- |
-   | `NEXT_PUBLIC_API_URL` | `https://trip-api.ethanhaque.ca` (no trailing slash) |
-
-4. **Port**: `3000` (the container listens on 3000).
-5. **Domain**: `https://trip.ethanhaque.ca`.
+1. New Application from this repo, branch `master`.
+2. Build pack: Dockerfile (the one at the repo root).
+3. Add `NEXT_PUBLIC_API_URL` (for example `https://trip-api.ethanhaque.ca`, no trailing slash) and mark it as a Build Variable. It gets inlined during `next build` and does nothing at runtime.
+4. Port `3000`.
+5. Domain, for example `https://trip.ethanhaque.ca`.
 
 ## After deploying
 
-- Deploy the backend first (see `DEPLOY.md` in `splitsheet-api`) and set its
-  `CORS_ORIGIN` to this app's exact origin (`https://trip.ethanhaque.ca`) and
-  `COOKIE_DOMAIN` to `.ethanhaque.ca` — otherwise login succeeds but the session
-  cookie is never sent back and every request returns 401.
-- Changing `NEXT_PUBLIC_API_URL` requires a **rebuild**, not just a restart.
+- Deploy the API first (see its own `DEPLOY.md`). Set its `CORS_ORIGIN` to this app's exact origin and its `COOKIE_DOMAIN` to the parent domain (`.ethanhaque.ca`). If either is wrong, login appears to work but every request after it returns 401.
+- Changing `NEXT_PUBLIC_API_URL` needs a rebuild, not just a restart.
 
-## Notes
-
-- `next.config.ts` uses `output: 'standalone'`, so the runtime image contains only the
-  traced server files — no `node_modules` install in the final stage.
-- Local production build on this machine: `npx next build --webpack` (the default
-  Turbopack build needs native SWC binaries that are blocked locally; Docker/CI builds
-  on Linux use the default just fine).
+`next.config.ts` uses `output: 'standalone'`, so the final image only contains the traced server files and no `node_modules` install.

@@ -1,10 +1,12 @@
 # Splitsheet
 
-Split trip expenses with friends in a spreadsheet-style ledger: one tab per person, weighted/percent/exact splits, live balances, and a greedy settle-up plan that clears everyone in near-minimal transfers. Import a card statement CSV, invite companions with a link (even before they have an account), and record payments as people square up.
+Split trip expenses with friends in a spreadsheet-style ledger. Each person gets a tab, expenses can be split equally, by shares, by percent or by exact amounts, and balances update as you go. When the trip is over, a settle-up plan tells everyone who pays whom.
 
-The UI is this repo. All persistence lives in a separate REST API, [`splitsheet-api`](https://github.com/Ethan-Haque/splitsheet-api) (Express 5 + PostgreSQL, cookie sessions). Run it first or the app has nothing to talk to.
+Live at [trip.ethanhaque.ca](https://trip.ethanhaque.ca).
 
-Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailwind v4, and vitest.
+This repo is the Next.js frontend. Data lives in a separate API, [splitsheet-api](https://github.com/Ethan-Haque/splitsheet-api) (Express 5 + PostgreSQL), so you need that running locally first.
+
+Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, Vitest, Playwright.
 
 ![The trip ledger: one row per expense, with who paid and who it was split between](docs/screenshots/ledger.png)
 
@@ -14,80 +16,79 @@ Built with Next.js 16 (App Router), React 19, TypeScript in `strict` mode, Tailw
     <td width="50%"><img src="docs/screenshots/settle-up.png" alt="Balances, category insights, and the settle-up plan"></td>
   </tr>
   <tr>
-    <td>Trips dashboard: net position across every trip.</td>
-    <td>Balances, insights, and the greedy settle-up plan.</td>
+    <td>Trips dashboard</td>
+    <td>Balances, insights and the settle-up plan</td>
   </tr>
 </table>
 
 ## Features
 
-- **Trips** with members, statuses (upcoming/active/settled), covers, and a currency picker.
-- **Expenses** split equally, by share weights, by percent, or by exact amounts. Cent allocation uses largest-remainder rounding, so every ledger shows the same numbers.
-- **Balances & settle-up**: net balance per person and a greedy settle-up plan; suggested transfers can be recorded as actual payments. True minimization of the transfer count is NP-hard, so the plan is near-minimal rather than provably optimal — see the note on `computeSettlements`.
-- **Direct charges** (person-to-person IOUs) outside shared expenses.
-- **Budgets**: an overall trip target and optional per-category caps, with progress bars, a remaining/over figure, and an on-track / ahead-of-pace / over-budget read against the trip dates.
-- **Receipts**: attach a photo to any expense; thumbnail in the ledger, full-size lightbox on click.
-- **CSV import**: parse a card-statement export, auto-guess categories, review and deduplicate before adding.
-- **Friends & invites**: befriend by email, add friends straight onto trips (they get an email saying so), or mint a `/join/<code>` link, including claim links that hand a ghost member's history to a new account. Adding someone by an email with no account sends them their invite link directly.
-- **Accounts by email**: sign-up is confirmed by an emailed link, and a forgotten password is reset the same way.
-- **Roles**: owner, editor, or view-only per sheet. New invite links default to view-only, the owner can change anyone's access from People, and can list and revoke live links. A role change reaches the other person's open tab immediately.
-- **Revision history**: every change is recorded with field-level diffs. The owner can undo one change or restore the whole sheet to an earlier point, and each undo or restore is itself undoable.
-- **Realtime**: a server-sent event stream pushes other members' edits into the open trip and shows who else is viewing it, so two people editing the same ledger see each other's changes without reloading.
-- **Insights**: spending broken down by category and by person.
-- **CSV export** of the ledger and of the settle-up plan.
-- **Light/dark theme**, applied before first paint so there's no flash on load.
+- Trips with members, a status (upcoming, active, settled), a cover image and a currency
+- Equal, share-weighted, percent and exact splits, with cents rounded the same way on every client
+- Per-person balances and a greedy settle-up plan; suggested transfers can be recorded as payments
+- Direct person-to-person charges outside shared expenses
+- Trip and per-category budgets, with progress against the trip dates
+- Receipt photos on expenses
+- CSV import from card statements, with category guessing and duplicate detection
+- Friends, invite links, and claim links that hand a placeholder member's history to a real account
+- Email confirmation on sign-up and password reset
+- Owner, editor and viewer roles per trip
+- Revision history with undo and restore
+- Live updates and presence over server-sent events
+- Spending breakdowns by category and person
+- CSV export of the ledger and settle-up plan
+- Light and dark themes
 
 ## Setup
 
-Prerequisites: Node 20+, and the backend running on `http://localhost:4000`.
+You need Node 20+ and the API running on `http://localhost:4000`.
 
 ```sh
-cp .env.example .env.local   # defaults work for local dev
+cp .env.example .env.local
 npm install
-npm run dev                  # http://localhost:3000
+npm run dev        # http://localhost:3000
 ```
 
-| Variable | Purpose |
-| --- | --- |
-| `NEXT_PUBLIC_API_URL` | Base URL of the backend API (no trailing slash). Inlined into the client bundle at **build** time, so a runtime-only value has no effect. Defaults to `http://localhost:4000`. |
+`NEXT_PUBLIC_API_URL` points the app at the API (no trailing slash, defaults to `http://localhost:4000`). It's baked into the bundle at build time, so changing it means rebuilding.
 
 ### Scripts
 
-| Script | Purpose |
+| Script | |
 | --- | --- |
-| `npm run dev` | Next.js dev server |
+| `npm run dev` | dev server |
 | `npm run build` / `npm start` | production build and serve |
 | `npm run lint` | ESLint |
-| `npm test` / `npm run test:watch` | vitest unit tests for the money math and CSV parser |
-| `npm run test:e2e` | Playwright smoke test against a **deployed** app — see below |
+| `npm test` | unit tests for the split math and CSV parsing |
+| `npm run test:e2e` | Playwright smoke test against a deployed app |
 
-**Windows note:** on machines where Application Control blocks the native SWC binaries, use `npm run dev -- --webpack` and `npm run build -- --webpack`. CI and Docker builds (Linux) use the default toolchain. If `npm test` ever fails with an esbuild spawn error for the same reason, add `"overrides": { "esbuild": "npm:esbuild-wasm@<matching version>" }` to `package.json` and reinstall. Tests run in CI regardless.
+CI runs lint, a type-check, the tests and a build on pushes and pull requests.
 
-### End-to-end smoke test
+If you're on Windows and the native SWC binaries are blocked, add `--webpack` to `dev` and `build` (for example `npm run dev -- --webpack`).
 
-`e2e/smoke.spec.ts` drives a **deployed** app through a real browser: sign in, create a trip with three people, enter three expenses (including a 2:1:1 share split), then check the balances, the settle-up plan, and that all of it survives a reload.
+### Smoke test
+
+`e2e/smoke.spec.ts` signs in, creates a trip with three people, adds a few expenses and checks the balances and settle-up plan, including after a reload.
 
 ```sh
-E2E_EMAIL=you@example.com E2E_PASSWORD=… npm run test:e2e        # https://trip.ethanhaque.ca
-E2E_BASE_URL=http://localhost:3000 E2E_EMAIL=… E2E_PASSWORD=… npm run test:e2e
+E2E_EMAIL=you@example.com E2E_PASSWORD=... npm run test:e2e
+E2E_BASE_URL=http://localhost:3000 E2E_EMAIL=... E2E_PASSWORD=... npm run test:e2e
 ```
 
-It needs an **already-confirmed** account (`E2E_NAME` is its display name, default `Smoke Owner`) and skips without one: new accounts can't sign in until their emailed link is followed, and registering throwaway addresses would send real mail. It is deliberately **not** in CI — a run writes to whatever it points at and leaves the trip behind.
+It needs an existing, confirmed account and skips without one. It isn't part of CI because it leaves a trip behind on whatever it points at.
 
-## Architecture
+## Project layout
 
-- `app/` — App Router. The `(app)` group holds the authenticated shell: `/` is the trips dashboard, `/trips/[tripId]` a trip workspace, `/trips/new` the create form. `/join/[code]` is the public invite landing page. `/verify-email`, `/forgot-password` and `/reset-password` are the targets of emailed links; like `/join` they sit outside the auth gate.
-- `components/` — client components; `expense-splitter.tsx` is the per-trip workspace, `ledger.tsx` the spreadsheet surface, `components/ui/` the button/field/toast/confirm-dialog primitives.
-- `lib/api.ts` — the only network layer: typed `fetch` wrappers against the backend, cookie-session auth, `ApiError` with per-field validation messages and the server's machine-readable `code`.
-- Email (sent by the API through Maileroo): registering emails a confirmation link and signs in only once it's followed; a login refused as `email_unverified` offers to resend it. Typing an unknown email when adding people emails them a claim link, and the share card can resend it. Emailed links carry a `next` path (checked by `lib/auth-links.ts`) so an invitee lands back on their `/join` page.
-- `lib/expense-data.ts` — the money math (shares/exact splits, balances, greedy near-minimal settlements), computed client-side; the backend stores raw data only. Covered by `test/expense-data.test.ts`.
-- `lib/csv-import.ts` / `lib/csv-export.ts` — statement parsing with category guessing, and ledger/settle-up export; both covered by tests.
-- `lib/trips-store.tsx`, `lib/auth-store.tsx`, `lib/friends-store.tsx`, `lib/theme-store.tsx` — React context stores. Trips apply mutations optimistically and re-fetch while the tab is visible, so shared trips converge even if the event stream drops.
-- `lib/realtime-store.tsx` / `lib/realtime-events.ts` — the `EventSource` connection, presence tracking, and reducer that folds server events into local state. Mutations are tagged with a client id so a client ignores the echo of its own change.
+- `app/`: routes. `(app)` holds the signed-in pages (dashboard, trip workspace, new trip). `/join/[code]`, `/verify-email`, `/forgot-password` and `/reset-password` are public.
+- `components/`: UI. `expense-splitter.tsx` is the trip workspace, `ledger.tsx` the spreadsheet view, and `components/ui/` the shared buttons, fields, toasts and dialogs.
+- `lib/api.ts`: the API client. All requests go through it.
+- `lib/expense-data.ts`: splits, balances and settle-up. The API only stores raw data, so the math runs on the client. Tested in `test/`.
+- `lib/csv-import.ts`, `lib/csv-export.ts`: statement import and ledger export.
+- `lib/*-store.tsx`: React context stores (auth, trips, friends, comments, theme, realtime). Trip edits are optimistic and get re-fetched while the tab is visible.
+- `lib/realtime-store.tsx`, `lib/realtime-events.ts`: the event stream connection and presence. Incoming events are applied to local state, and a client skips the echo of its own edits.
 
 ## Deployment
 
-See [`DEPLOY.md`](./DEPLOY.md) for the Dockerfile build (standalone output) on Coolify, with the frontend and API on sibling subdomains of one parent domain so the session cookie stays first-party.
+See [DEPLOY.md](./DEPLOY.md).
 
 ## License
 
