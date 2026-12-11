@@ -81,7 +81,7 @@ async function request<T>(
       keepalive: init.keepalive,
     })
   } catch {
-    throw new ApiError(0, 'Cannot reach the server. Is the API running?')
+    throw new ApiError(0, "Can't reach Splitsheet right now. Check your connection and try again.")
   }
 
   if (!res.ok) {
@@ -97,12 +97,15 @@ async function request<T>(
           code: c,
         } = body as { error?: string; fields?: Record<string, string>; code?: unknown }
         if (typeof error === 'string') message = error
-        fields = f
+        if (f && typeof f === 'object') fields = f
         if (typeof c === 'string') code = c
       }
     } catch {
       // Non-JSON error body; keep the generic message.
     }
+    // A 5xx body ("Internal server error", a proxy's HTML page) means nothing
+    // to the person using the app.
+    if (res.status >= 500) message = 'Something went wrong on our end. Please try again.'
     if (res.status === 401 && typeof window !== 'undefined') {
       // Lets the auth provider sign the UI out when a session expires mid-use.
       // A rejected sign-in is a 401 too and fires this; auth-store only acts on
