@@ -46,7 +46,7 @@ You need Node 20+ and the API running on `http://localhost:4000`.
 ```sh
 cp .env.example .env.local
 npm install
-npm run dev        # http://localhost:3000
+npm run dev        # http://localhost:3100
 ```
 
 `NEXT_PUBLIC_API_URL` points the app at the API (no trailing slash, defaults to `http://localhost:4000`). It's baked into the bundle at build time, so changing it means rebuilding.
@@ -71,7 +71,7 @@ If you're on Windows and the native SWC binaries are blocked, add `--webpack` to
 
 ```sh
 E2E_EMAIL=you@example.com E2E_PASSWORD=... npm run test:e2e
-E2E_BASE_URL=http://localhost:3000 E2E_EMAIL=... E2E_PASSWORD=... npm run test:e2e
+E2E_BASE_URL=http://localhost:3100 E2E_EMAIL=... E2E_PASSWORD=... npm run test:e2e
 ```
 
 It needs an existing, confirmed account and skips without one. It isn't part of CI because it leaves a trip behind on whatever it points at.
