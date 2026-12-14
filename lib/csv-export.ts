@@ -80,7 +80,7 @@ export function buildLedgerCsv(data: TripData): string {
     rows.push(
       '',
       line(['Payments']),
-      line(['Date', 'From', 'To', 'Note', 'Amount', 'Currency']),
+      line(['Date', 'From', 'To', 'Note', 'Amount', 'Currency', 'Status']),
     )
     for (const s of data.settlements) {
       rows.push(
@@ -91,6 +91,7 @@ export function buildLedgerCsv(data: TripData): string {
           s.note,
           money(s.amount),
           data.currencyCode,
+          s.status,
         ]),
       )
     }

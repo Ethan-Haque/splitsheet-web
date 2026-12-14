@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { BalanceAmount } from '@/components/balance-amount'
 import { PersonAvatar } from '@/components/person-avatar'
 import { PersonCharges } from '@/components/person-charges'
+import { PaymentList, type PaymentActions } from '@/components/payment-row'
 import { useCan } from '@/lib/trip-role'
 import {
   COL,
@@ -43,6 +44,7 @@ export function PersonSheet({
   onAddCharge,
   onDeleteCharge,
   onRecordSettlement,
+  paymentActions,
 }: {
   data: TripData
   person: Person
@@ -51,8 +53,12 @@ export function PersonSheet({
   onAddCharge: (c: DirectCharge) => void
   onDeleteCharge: (id: string) => void
   onRecordSettlement: (t: Transfer) => void
+  paymentActions: PaymentActions
 }) {
   const canEdit = useCan('edit')
+  const myPayments = data.settlements.filter(
+    (s) => s.from === person.id || s.to === person.id,
+  )
   const net = round2(balances[person.id] ?? 0)
   const paid = totalPaidBy(data, person.id)
   const share = totalShareOf(data, person.id)
@@ -177,6 +183,15 @@ export function PersonSheet({
           })
         )}
       </LedgerCard>
+
+      {myPayments.length > 0 && (
+        <>
+          <h3 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wide text-foreground">
+            {person.name}&apos;s payments
+          </h3>
+          <PaymentList data={data} payments={myPayments} actions={paymentActions} />
+        </>
+      )}
     </div>
   )
 }

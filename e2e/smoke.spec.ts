@@ -39,7 +39,7 @@ const EXPECTED_BALANCE = {
   [CASEY]: '-$54.99',
 }
 
-/** The greedy plan clears both debtors against the single creditor. */
+/** One creditor: the plan clears both debtors straight into them. */
 const EXPECTED_TRANSFERS = [
   { from: BLAKE, to: OWNER, amount: '$65.00' },
   { from: CASEY, to: OWNER, amount: '$54.99' },

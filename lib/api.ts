@@ -129,7 +129,8 @@ async function request<T>(
 
 export type NewExpense = Omit<Expense, 'id'>
 export type NewCharge = Omit<DirectCharge, 'id'>
-export type NewSettlement = Omit<Settlement, 'id'>
+/** The server owns status, recorder and confirmation time. */
+export type NewSettlement = Pick<Settlement, 'from' | 'to' | 'date' | 'note' | 'amount'>
 export type NewTrip = {
   name: string
   location?: string
@@ -459,5 +460,15 @@ export const api = {
   deleteSettlement: (tripId: string, settlementId: string) =>
     request<void>(`/api/trips/${tripId}/settlements/${settlementId}`, {
       method: 'DELETE',
+    }),
+  /** Payee only, any role: the money arrived. */
+  confirmSettlement: (tripId: string, settlementId: string) =>
+    request<Settlement>(`/api/trips/${tripId}/settlements/${settlementId}/confirm`, {
+      method: 'POST',
+    }),
+  /** Payee only, any role: the money never arrived. */
+  disputeSettlement: (tripId: string, settlementId: string) =>
+    request<Settlement>(`/api/trips/${tripId}/settlements/${settlementId}/dispute`, {
+      method: 'POST',
     }),
 }

@@ -24,7 +24,7 @@ const data: TripData = {
   ],
   charges: [{ id: 'c1', from: 'b', to: 'a', description: 'Taxi "IOU"', amount: 10 }],
   settlements: [
-    { id: 's1', from: 'b', to: 'a', date: '2026-07-02', note: 'cash', amount: 20 },
+    { id: 's1', from: 'b', to: 'a', date: '2026-07-02', note: 'cash', amount: 20, status: 'confirmed', recordedBy: null, confirmedAt: null },
   ],
 }
 

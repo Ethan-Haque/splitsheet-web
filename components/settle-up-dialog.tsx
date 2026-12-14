@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, errorMessage } from '@/lib/api'
+import { useCurrentUser } from '@/lib/auth-store'
 import {
   formatMoney,
+  personById,
   round2,
   type Settlement,
   type Transfer,
@@ -46,6 +48,7 @@ export function SettleUpDialog({
   onSubmit: (values: SettlementValues) => Promise<void>
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const userId = useCurrentUser().id
   const today = new Date().toISOString().slice(0, 10)
 
   const initial =
@@ -78,6 +81,18 @@ export function SettleUpDialog({
   const amountNum = round2(Number.parseFloat(amount))
   const amountValid = Number.isFinite(amountNum) && amountNum > 0
   const valid = amountValid && from !== to && Boolean(date)
+  // Mirrors the server's rule: a payee with an account, other than you, is
+  // asked to confirm. A ghost can't be, and you don't confirm to yourself.
+  const payee = personById(data, to)
+  // An edit only re-asks when who, how much or when changed; a note doesn't.
+  const material =
+    state.mode !== 'edit' ||
+    from !== state.settlement.from ||
+    to !== state.settlement.to ||
+    date !== state.settlement.date ||
+    amountNum !== state.settlement.amount
+  const asksPayee =
+    material && from !== to && Boolean(payee?.userId) && payee?.userId !== userId
 
   async function submit() {
     if (!valid || busy) return
@@ -191,6 +206,12 @@ export function SettleUpDialog({
             aria-label="Note"
           />
         </Field>
+
+        {asksPayee && payee && (
+          <p className="text-xs text-muted-foreground">
+            {payee.name} will be asked to confirm they received it.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="text-xs text-destructive">

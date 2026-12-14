@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react'
 import {
   computeBalances,
   computeSettlements,
-  uid,
   type Transfer,
 } from '@/lib/expense-data'
 import {
@@ -30,6 +29,7 @@ import {
   type SettleDialogState,
   type SettlementValues,
 } from '@/components/settle-up-dialog'
+import type { PaymentActions } from '@/components/payment-row'
 import { SpreadsheetToolbar } from '@/components/spreadsheet-toolbar'
 import { SheetTabs } from '@/components/sheet-tabs'
 import { OverviewSheet } from '@/components/overview-sheet'
@@ -166,6 +166,33 @@ export function ExpenseSplitter({
     if (ok) run(actions.deleteExpense(id))
   }
 
+  async function deleteSettlement(id: string) {
+    const ok = await confirm({
+      title: 'Delete this payment?',
+      description: 'Balances go back to counting it as unpaid, for everyone on the trip.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    })
+    if (ok) run(actions.deleteSettlement(id))
+  }
+
+  async function disputeSettlement(id: string) {
+    const ok = await confirm({
+      title: 'Mark this payment as not received?',
+      description:
+        'It stops counting toward balances until it is fixed or you confirm it.',
+      confirmLabel: 'Not received',
+    })
+    if (ok) run(actions.disputeSettlement(id))
+  }
+
+  const paymentActions: PaymentActions = {
+    onEdit: (s) => setSettleDialog({ mode: 'edit', settlement: s }),
+    onDelete: (id) => void deleteSettlement(id),
+    onConfirm: (id) => run(actions.confirmSettlement(id)),
+    onDispute: (id) => void disputeSettlement(id),
+  }
+
   /** Opens the payment dialog prefilled from a suggested transfer. */
   function recordSettlement(t: Transfer) {
     setSettleDialog({ mode: 'plan', transfer: t })
@@ -179,7 +206,7 @@ export function ExpenseSplitter({
     if (settleDialog?.mode === 'edit') {
       await actions.updateSettlement(settleDialog.settlement.id, values)
     } else {
-      await actions.addSettlement({ id: uid('s'), ...values })
+      await actions.addSettlement(values)
     }
     setSettleDialog(null)
   }
@@ -280,6 +307,7 @@ export function ExpenseSplitter({
                     onAddCharge={(c) => run(actions.addCharge(c))}
                     onDeleteCharge={(id) => run(actions.deleteCharge(id))}
                     onRecordSettlement={recordSettlement}
+                    paymentActions={paymentActions}
                   />
                 ) : (
                   <OverviewSheet
@@ -293,8 +321,7 @@ export function ExpenseSplitter({
                     endDate={trip.endDate}
                     onRecordSettlement={recordSettlement}
                     onRecordCustomPayment={recordCustomPayment}
-                    onEditSettlement={(s) => setSettleDialog({ mode: 'edit', settlement: s })}
-                    onDeleteSettlement={(id) => run(actions.deleteSettlement(id))}
+                    paymentActions={paymentActions}
                     adding={adding}
                     onAdd={async (e) => {
                       try {

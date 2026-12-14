@@ -1,18 +1,16 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, HandCoins, Plus } from 'lucide-react'
+import { ArrowRight, BellDot, HandCoins, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
   DIRECTION_CAPTION,
-  formatDate,
   formatMoney,
   personById,
   round2,
   tripTotal,
   type Expense,
-  type Settlement,
   type Transfer,
   type TripData,
 } from '@/lib/expense-data'
@@ -39,6 +37,7 @@ import {
 } from '@/lib/ledger-filter'
 import { TripInsights } from '@/components/trip-insights'
 import { BudgetProgress } from '@/components/budget-progress'
+import { awaitingMe, PaymentList, type PaymentActions } from '@/components/payment-row'
 import {
   COL,
   Caption,
@@ -46,8 +45,6 @@ import {
   LedgerCard,
   LedgerFooterRow,
   LedgerHeaderRow,
-  RowDeleteButton,
-  RowEditButton,
   SheetHeader,
   Stat,
 } from '@/components/ledger'
@@ -68,8 +65,7 @@ export function OverviewSheet({
   onDelete,
   onRecordSettlement,
   onRecordCustomPayment,
-  onEditSettlement,
-  onDeleteSettlement,
+  paymentActions,
 }: {
   tripId: string
   data: TripData
@@ -88,8 +84,7 @@ export function OverviewSheet({
   onDelete: (id: string) => void
   onRecordSettlement: (t: Transfer) => void
   onRecordCustomPayment: () => void
-  onEditSettlement: (s: Settlement) => void
-  onDeleteSettlement: (id: string) => void
+  paymentActions: PaymentActions
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [filter, setFilter] = useState<LedgerFilter>(EMPTY_FILTER)
@@ -121,6 +116,7 @@ export function OverviewSheet({
     Object.values(balances).reduce((sum, b) => sum + Math.max(b, 0), 0),
   )
   const topCategory = categoryBreakdown(data)[0]?.category
+  const toConfirm = awaitingMe(data, currentUserId).length
 
   // Announce which row this user has open; cleared on close or unmount.
   // Keystrokes then stream through onDraftChange below.
@@ -304,6 +300,19 @@ export function OverviewSheet({
         </>
       )}
 
+      {toConfirm > 0 && (
+        <a
+          href="#trip-payments"
+          className="mt-8 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground hover:bg-amber-500/15"
+        >
+          <BellDot className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+          {toConfirm === 1
+            ? '1 payment is waiting for you to confirm.'
+            : `${toConfirm} payments are waiting for you to confirm.`}
+          <span className="ml-auto text-xs font-medium text-muted-foreground">Review</span>
+        </a>
+      )}
+
       <div className="mt-8 flex items-start justify-between gap-2">
         <SheetHeading title="Settle up" />
         {canEdit && (
@@ -373,57 +382,15 @@ export function OverviewSheet({
         <>
           <SheetHeading
             title="Payments"
-            subtitle="Settle-up payments already recorded. Balances above account for these."
+            subtitle="Settle-up payments already recorded. Balances above count them, except any marked not received."
             className="mt-8"
           />
-          <LedgerCard>
-            {data.settlements.map((s) => {
-              const from = personById(data, s.from)
-              const to = personById(data, s.to)
-              if (!from || !to) return null
-              return (
-                <div
-                  key={s.id}
-                  className="group flex items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-b-0"
-                >
-                  <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">
-                    {formatDate(s.date)}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <PersonAvatar person={from} size="sm" />
-                    <span className="font-medium text-foreground">
-                      {from.name}
-                    </span>
-                  </div>
-                  <span className="text-xs text-muted-foreground">paid</span>
-                  <div className="flex items-center gap-2">
-                    <PersonAvatar person={to} size="sm" />
-                    <span className="font-medium text-foreground">{to.name}</span>
-                  </div>
-                  {s.note && (
-                    <span className="hidden truncate text-xs text-muted-foreground sm:inline">
-                      {s.note}
-                    </span>
-                  )}
-                  <span className="ml-auto font-mono tabular-nums text-foreground">
-                    {formatMoney(s.amount, data.currencyCode)}
-                  </span>
-                  {canEdit && (
-                    <>
-                      <RowEditButton
-                        label={`Edit payment from ${from.name} to ${to.name}`}
-                        onClick={() => onEditSettlement(s)}
-                      />
-                      <RowDeleteButton
-                        label={`Delete payment from ${from.name} to ${to.name}`}
-                        onClick={() => onDeleteSettlement(s.id)}
-                      />
-                    </>
-                  )}
-                </div>
-              )
-            })}
-          </LedgerCard>
+          <PaymentList
+            id="trip-payments"
+            data={data}
+            payments={data.settlements}
+            actions={paymentActions}
+          />
         </>
       )}
 

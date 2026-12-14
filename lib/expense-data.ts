@@ -66,6 +66,13 @@ export type DirectCharge = {
   amount: number
 }
 
+/**
+ * Where a recorded payment stands with its payee. Pending and confirmed both
+ * count toward balances; a disputed one (the payee says it never arrived)
+ * does not, until it is fixed or confirmed.
+ */
+export type SettlementStatus = 'pending' | 'confirmed' | 'disputed'
+
 /** A recorded payment: `from` paid `to` to settle up. */
 export type Settlement = {
   id: string
@@ -74,6 +81,11 @@ export type Settlement = {
   date: string // ISO yyyy-mm-dd
   note: string
   amount: number
+  status: SettlementStatus
+  /** Member who recorded it; null for payments from before this was tracked. */
+  recordedBy: string | null
+  /** When the payee confirmed it (or it was auto-confirmed). */
+  confirmedAt: string | null
 }
 
 export type TripData = {
@@ -193,6 +205,7 @@ export function computeBalances(data: TripData): Record<string, number> {
 
   // A recorded payment moves the payer's balance up and the payee's down.
   for (const s of data.settlements) {
+    if (s.status === 'disputed') continue
     if (bal[s.from] !== undefined) bal[s.from] += s.amount
     if (bal[s.to] !== undefined) bal[s.to] -= s.amount
   }
@@ -218,48 +231,120 @@ export function tripTotal(data: TripData): number {
 export type Transfer = { from: string; to: string; amount: number }
 
 /**
- * Greedy settlement plan from net balances: repeatedly pay the largest debtor
- * into the largest creditor.
+ * Above this many people with a non-zero balance the exact plan's subset DP
+ * (2^n masks) gets too slow, and the plan falls back to greedy.
+ */
+export const EXACT_PLAN_LIMIT = 16
+
+type CentsBalance = { id: string; cents: number }
+
+/**
+ * Settlement plan from net balances, using the fewest transfers possible.
  *
- * Not guaranteed minimal — minimizing the transfer count reduces to subset-sum
- * and is NP-hard. This is the O(n log n) approximation: never worse than n-1
- * transfers, and occasionally one above optimal. Balances
- * {a:+4, b:+3, c:-1, d:-3, e:-3} settle here in 4, where 3 would do.
+ * n people with non-zero balances need at most n-1 transfers, and one fewer
+ * for every extra group that nets to zero by itself: the fewest transfers is
+ * n minus the most zero-sum groups the balances split into. A subset DP over
+ * bitmasks finds that split, and each group then settles greedily in size-1
+ * transfers. Balances {a:+4, b:+3, c:-1, d:-3, e:-3} split into {a,c,d} and
+ * {b,e} and settle in 3, where plain greedy takes 4.
+ *
+ * Past EXACT_PLAN_LIMIT people the DP is too costly, and the whole group
+ * settles greedily: at most one or two transfers above optimal.
  */
 export function computeSettlements(
   data: TripData,
   balances: Record<string, number> = computeBalances(data),
 ): Transfer[] {
-  const debtors: { id: string; amt: number }[] = []
-  const creditors: { id: string; amt: number }[] = []
-
+  // Whole cents, so "this group nets to zero" is an exact integer test.
+  const entries: CentsBalance[] = []
   for (const p of data.people) {
-    const v = round2(balances[p.id] ?? 0)
-    if (v < -BALANCE_EPSILON) debtors.push({ id: p.id, amt: -v })
-    else if (v > BALANCE_EPSILON) creditors.push({ id: p.id, amt: v })
+    const cents = Math.round(round2(balances[p.id] ?? 0) * 100)
+    if (cents !== 0) entries.push({ id: p.id, cents })
   }
 
-  debtors.sort((a, b) => b.amt - a.amt)
-  creditors.sort((a, b) => b.amt - a.amt)
+  const groups =
+    entries.length <= EXACT_PLAN_LIMIT ? zeroSumGroups(entries) : [entries]
+  return groups
+    .flatMap(settleGreedy)
+    .sort(
+      (x, y) =>
+        y.amount - x.amount ||
+        (x.from < y.from ? -1 : x.from > y.from ? 1 : 0) ||
+        (x.to < y.to ? -1 : x.to > y.to ? 1 : 0),
+    )
+}
 
-  const settlements: Transfer[] = []
+/**
+ * Splits balances into as many groups that each net to zero as possible.
+ * dp[mask] is the most zero-sum groups that the members of `mask` can be cut
+ * into when added one at a time; a mask that itself sums to zero closes one.
+ * Walking back down the chosen removals, every point where the remaining mask
+ * sums to zero is a cut between two groups.
+ */
+function zeroSumGroups(entries: CentsBalance[]): CentsBalance[][] {
+  const n = entries.length
+  if (n === 0) return []
+  const size = 1 << n
+  const sum = new Float64Array(size)
+  const dp = new Int8Array(size)
+  const pick = new Uint8Array(size)
+  for (let mask = 1; mask < size; mask++) {
+    const low = 31 - Math.clz32(mask & -mask)
+    sum[mask] = sum[mask & (mask - 1)] + entries[low].cents
+    let best = -1
+    for (let i = 0; i < n; i++) {
+      if (!(mask & (1 << i))) continue
+      const v = dp[mask ^ (1 << i)]
+      if (v > best) {
+        best = v
+        pick[mask] = i
+      }
+    }
+    dp[mask] = best + (sum[mask] === 0 ? 1 : 0)
+  }
+
+  const groups: CentsBalance[][] = []
+  let current: CentsBalance[] = []
+  let mask = size - 1
+  while (mask) {
+    const i = pick[mask]
+    current.push(entries[i])
+    mask ^= 1 << i
+    if (sum[mask] === 0) {
+      groups.push(current)
+      current = []
+    }
+  }
+  return groups
+}
+
+/**
+ * Pays the largest debtor into the largest creditor until one side runs out.
+ * Every step clears at least one person, so k people take at most k-1
+ * transfers. If the group does not net to zero, the leftover stays unpaid.
+ */
+function settleGreedy(group: CentsBalance[]): Transfer[] {
+  const debtors = group
+    .filter((e) => e.cents < 0)
+    .map((e) => ({ id: e.id, amt: -e.cents }))
+    .sort((a, b) => b.amt - a.amt)
+  const creditors = group
+    .filter((e) => e.cents > 0)
+    .map((e) => ({ id: e.id, amt: e.cents }))
+    .sort((a, b) => b.amt - a.amt)
+
+  const transfers: Transfer[] = []
   let i = 0
   let j = 0
   while (i < debtors.length && j < creditors.length) {
     const pay = Math.min(debtors[i].amt, creditors[j].amt)
-    if (pay > BALANCE_EPSILON) {
-      settlements.push({
-        from: debtors[i].id,
-        to: creditors[j].id,
-        amount: round2(pay),
-      })
-    }
+    transfers.push({ from: debtors[i].id, to: creditors[j].id, amount: pay / 100 })
     debtors[i].amt -= pay
     creditors[j].amt -= pay
-    if (debtors[i].amt < BALANCE_EPSILON) i++
-    if (creditors[j].amt < BALANCE_EPSILON) j++
+    if (debtors[i].amt === 0) i++
+    if (creditors[j].amt === 0) j++
   }
-  return settlements
+  return transfers
 }
 
 export function round2(n: number): number {

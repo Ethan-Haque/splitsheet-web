@@ -35,6 +35,10 @@ export function activityLine(item: ActivityRef & Pick<ActivityItem, 'redo'>): {
       return { action: 'updated a payment', detail: pair }
     case 'settlement.deleted':
       return { action: 'deleted a payment', detail: '' }
+    case 'settlement.confirmed':
+      return { action: 'confirmed a payment', detail: pair }
+    case 'settlement.disputed':
+      return { action: 'disputed a payment', detail: pair }
     case 'member.added':
       return { action: 'added', detail: item.targetName ?? '' }
     case 'member.removed':
@@ -153,6 +157,7 @@ const FIELDS: Record<HistoryEntity, FieldSpec[]> = {
     { key: 'to', label: 'To', format: person },
     { key: 'date', label: 'Date', format: date },
     { key: 'note', label: 'Note', format: text },
+    { key: 'status', label: 'Status', format: text },
   ],
   member: [
     { key: 'name', label: 'Name', format: text },

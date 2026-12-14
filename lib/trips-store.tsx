@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { Category, DirectCharge, Expense, Person, Settlement } from '@/lib/expense-data'
+import type { Category, DirectCharge, Expense, Person } from '@/lib/expense-data'
 import { COVER_GRADIENTS, type Trip, type TripSummary } from '@/lib/trips-data'
 import type { ServerEvent } from '@/lib/realtime-events'
 import {
@@ -61,11 +61,6 @@ function expenseBody(e: Expense): NewExpense {
 function chargeBody(c: DirectCharge): NewCharge {
   const { from, to, description, amount } = c
   return { from, to, description, amount }
-}
-
-function settlementBody(s: Settlement): NewSettlement {
-  const { from, to, date, note, amount } = s
-  return { from, to, date, note, amount }
 }
 
 export type OpenTripStatus = 'idle' | 'loading' | 'ready' | 'notFound' | 'error'
@@ -123,13 +118,15 @@ type TripsContextValue = {
   addCharge: (tripId: string, charge: DirectCharge) => Promise<void>
   updateCharge: (tripId: string, chargeId: string, patch: ChargePatch) => Promise<void>
   deleteCharge: (tripId: string, chargeId: string) => Promise<void>
-  addSettlement: (tripId: string, settlement: Settlement) => Promise<void>
+  addSettlement: (tripId: string, settlement: NewSettlement) => Promise<void>
   updateSettlement: (
     tripId: string,
     settlementId: string,
     patch: SettlementPatch,
   ) => Promise<void>
   deleteSettlement: (tripId: string, settlementId: string) => Promise<void>
+  confirmSettlement: (tripId: string, settlementId: string) => Promise<void>
+  disputeSettlement: (tripId: string, settlementId: string) => Promise<void>
   /**
    * Applies a realtime event from another client. All applications are
    * idempotent (upsert/filter by id), so replays and races with this
@@ -540,7 +537,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         }))
       },
       addSettlement: async (tripId, settlement) => {
-        const created = await api.addSettlement(tripId, settlementBody(settlement))
+        const created = await api.addSettlement(tripId, settlement)
         patchTrip(tripId, (t) => ({
           ...t,
           settlements: [...t.settlements, created],
@@ -558,6 +555,20 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         patchTrip(tripId, (t) => ({
           ...t,
           settlements: t.settlements.filter((s) => s.id !== settlementId),
+        }))
+      },
+      confirmSettlement: async (tripId, settlementId) => {
+        const updated = await api.confirmSettlement(tripId, settlementId)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          settlements: t.settlements.map((s) => (s.id === settlementId ? updated : s)),
+        }))
+      },
+      disputeSettlement: async (tripId, settlementId) => {
+        const updated = await api.disputeSettlement(tripId, settlementId)
+        patchTrip(tripId, (t) => ({
+          ...t,
+          settlements: t.settlements.map((s) => (s.id === settlementId ? updated : s)),
         }))
       },
     }),
@@ -605,6 +616,8 @@ export function useTrip(tripId: string) {
     addSettlement,
     updateSettlement,
     deleteSettlement,
+    confirmSettlement,
+    disputeSettlement,
   } = useTrips()
   return useMemo(
     () => ({
@@ -627,11 +640,15 @@ export function useTrip(tripId: string) {
       updateCharge: (chargeId: string, patch: ChargePatch) =>
         updateCharge(tripId, chargeId, patch),
       deleteCharge: (chargeId: string) => deleteCharge(tripId, chargeId),
-      addSettlement: (settlement: Settlement) => addSettlement(tripId, settlement),
+      addSettlement: (settlement: NewSettlement) => addSettlement(tripId, settlement),
       updateSettlement: (settlementId: string, patch: SettlementPatch) =>
         updateSettlement(tripId, settlementId, patch),
       deleteSettlement: (settlementId: string) =>
         deleteSettlement(tripId, settlementId),
+      confirmSettlement: (settlementId: string) =>
+        confirmSettlement(tripId, settlementId),
+      disputeSettlement: (settlementId: string) =>
+        disputeSettlement(tripId, settlementId),
     }),
     [
       tripId,
@@ -653,6 +670,8 @@ export function useTrip(tripId: string) {
       addSettlement,
       updateSettlement,
       deleteSettlement,
+      confirmSettlement,
+      disputeSettlement,
     ],
   )
 }

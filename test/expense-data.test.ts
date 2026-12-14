@@ -159,7 +159,7 @@ describe('computeBalances', () => {
       expenses: [expense({ amount: 90, paidBy: 'a', participants: ['a', 'b', 'c'] })],
       charges: [{ id: 'c1', from: 'b', to: 'a', description: 'IOU', amount: 10 }],
       settlements: [
-        { id: 's1', from: 'b', to: 'a', date: '2026-07-02', note: '', amount: 40 },
+        { id: 's1', from: 'b', to: 'a', date: '2026-07-02', note: '', amount: 40, status: 'confirmed', recordedBy: null, confirmedAt: null },
       ],
     })
     expect(computeBalances(data)).toEqual({ a: 30, b: 0, c: -30 })
@@ -234,7 +234,117 @@ describe('computeSettlements', () => {
     expect(round2(total)).toBe(62.13)
     for (const t of transfers) expect(t.amount).toBe(round2(t.amount))
   })
+
+  const five = [
+    ...people,
+    { id: 'e', name: 'Eve', color: 5 as const },
+  ]
+
+  it('uses fewer transfers than greedy when the group splits into zero-sum parts', () => {
+    // Greedy pays e->a 3, d->a 1, d->b 2, c->b 1: four transfers.
+    // {a, c, d} and {b, e} each net to zero, so three are enough.
+    const data = trip({ people: five })
+    const transfers = computeSettlements(data, { a: 4, b: 3, c: -1, d: -3, e: -3 })
+    expect(transfers).toHaveLength(3)
+    expect(applyTransfers({ a: 4, b: 3, c: -1, d: -3, e: -3 }, transfers)).toEqual({
+      a: 0,
+      b: 0,
+      c: 0,
+      d: 0,
+      e: 0,
+    })
+  })
+
+  it('is deterministic and sorted by amount, largest first', () => {
+    const data = trip({ people: five })
+    const balances = { a: 4, b: 3, c: -1, d: -3, e: -3 }
+    const first = computeSettlements(data, balances)
+    expect(computeSettlements(data, balances)).toEqual(first)
+    const amounts = first.map((t) => t.amount)
+    expect(amounts).toEqual([...amounts].sort((x, y) => y - x))
+  })
+
+  it('never needs more transfers than the zero-sum lower bound, on random trips', () => {
+    let seed = 42
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31
+      return seed / 2 ** 31
+    }
+    for (let round = 0; round < 200; round++) {
+      const n = 2 + Math.floor(rand() * 9)
+      const group = Array.from({ length: n }, (_, i) => ({
+        id: `p${i}`,
+        name: `P${i}`,
+        color: 1 as const,
+      }))
+      // Small whole-dollar balances make coincidental zero-sum subsets likely.
+      const cents = group.slice(1).map(() => (Math.floor(rand() * 9) - 4) * 100)
+      cents.unshift(-cents.reduce((s, c) => s + c, 0))
+      const balances = Object.fromEntries(group.map((p, i) => [p.id, cents[i] / 100]))
+      const transfers = computeSettlements(trip({ people: group }), balances)
+
+      const settled = applyTransfers(balances, transfers)
+      for (const v of Object.values(settled)) expect(v).toBe(0)
+      expect(transfers.length).toBe(optimalTransferCount(cents))
+    }
+  })
+
+  it('falls back to greedy past the exact-plan limit and still settles everyone', () => {
+    const group = Array.from({ length: 20 }, (_, i) => ({
+      id: `p${String(i).padStart(2, '0')}`,
+      name: `P${i}`,
+      color: 1 as const,
+    }))
+    const balances = Object.fromEntries(
+      group.map((p, i) => [p.id, i < 10 ? i + 1 : -(i - 9)]),
+    )
+    const transfers = computeSettlements(trip({ people: group }), balances)
+    expect(transfers.length).toBeLessThanOrEqual(19)
+    for (const v of Object.values(applyTransfers(balances, transfers))) expect(v).toBe(0)
+  })
 })
+
+/** Balances after the transfers are paid, in whole cents. */
+function applyTransfers(
+  balances: Record<string, number>,
+  transfers: { from: string; to: string; amount: number }[],
+): Record<string, number> {
+  const cents: Record<string, number> = {}
+  // `+ 0` turns -0 into 0, so toBe(0) holds for an already-even member.
+  for (const [id, v] of Object.entries(balances)) cents[id] = Math.round(v * 100) + 0
+  for (const t of transfers) {
+    const c = Math.round(t.amount * 100)
+    cents[t.from] += c
+    cents[t.to] -= c
+  }
+  return cents
+}
+
+/** Brute force: non-zero people minus the most disjoint zero-sum groups. */
+function optimalTransferCount(cents: number[]): number {
+  const vals = cents.filter((c) => c !== 0)
+  const n = vals.length
+  const memo = new Map<number, number>()
+  const best = (mask: number): number => {
+    if (mask === 0) return 0
+    const hit = memo.get(mask)
+    if (hit !== undefined) return hit
+    // Groups containing the lowest member of `mask`, so each split counts once.
+    const low = mask & -mask
+    const rest = mask ^ low
+    let out = -Infinity
+    for (let sub = rest; ; sub = (sub - 1) & rest) {
+      const g = sub | low
+      let s = 0
+      for (let i = 0; i < n; i++) if (g & (1 << i)) s += vals[i]
+      if (s === 0) out = Math.max(out, 1 + best(mask ^ g))
+      if (sub === 0) break
+    }
+    memo.set(mask, out)
+    return out
+  }
+  return n - best((1 << n) - 1)
+}
 
 describe('round2 and balanceDirection', () => {
   it('rounds half-cents up despite float representation', () => {
