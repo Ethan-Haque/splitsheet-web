@@ -24,13 +24,16 @@ type PreviewState =
   | { name: 'ready'; preview: InvitePreview }
 
 function JoinGate({ code }: { code: string }) {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
+  const signedIn = status === 'signedIn'
   const [preview, setPreview] = useState<PreviewState>({ name: 'loading' })
   const [joinError, setJoinError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    // Refetched on sign-in too: whether the invite was sent to this account
+    // is only known once the request carries a session.
     let cancelled = false
     api
       .previewInvite(code)
@@ -48,7 +51,7 @@ function JoinGate({ code }: { code: string }) {
     return () => {
       cancelled = true
     }
-  }, [code, attempt])
+  }, [code, attempt, signedIn])
 
   function join() {
     if (joining) return
@@ -74,7 +77,10 @@ function JoinGate({ code }: { code: string }) {
   if (preview.name === 'invalid') {
     return (
       <CenteredNote>
-        <p>This invite link isn&apos;t valid — it may have expired.</p>
+        <p>
+          This invite link isn&apos;t valid — it may have expired, been revoked,
+          or already been used.
+        </p>
         <Link href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
           Go to Splitsheet
         </Link>
@@ -134,6 +140,16 @@ function JoinGate({ code }: { code: string }) {
       <div className="w-full max-w-sm lg:grid lg:max-w-4xl lg:grid-cols-2 lg:items-center lg:gap-12">
         <div className="mx-auto w-full max-w-sm">
           {card}
+
+          {preview.preview.sentToYou === false && (
+            <p className="mt-4 rounded-md border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+              This invite was emailed to{' '}
+              <span className="font-medium text-foreground">{preview.preview.sentTo}</span>,
+              but you&apos;re signed in as{' '}
+              <span className="font-medium text-foreground">{user?.email}</span>. Joining
+              gives this account the spot it was meant for.
+            </p>
+          )}
 
           {joinError && (
             <p role="alert" className="mt-4 text-center text-sm text-destructive">

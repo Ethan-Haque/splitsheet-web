@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Link, Mail, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -24,8 +24,6 @@ import { useErrorToast, useToast } from '@/components/ui/toast'
 import { LedgerCard, RowDeleteButton, SheetHeader, Stat } from '@/components/ledger'
 import { CHART_BG, friendColor, PersonAvatar } from '@/components/person-avatar'
 import { AddPersonInput, inviteMemberName } from '@/components/add-person-input'
-
-type MintedInvite = InviteCode & { forName?: string }
 
 export function PeopleSheet({
   tripId,
@@ -51,21 +49,47 @@ export function PeopleSheet({
   const canManage = useCan('manage')
 
   const [busy, setBusy] = useState(false)
-  const [invite, setInvite] = useState<MintedInvite | null>(null)
+  // The plain join link just created in the share card. Claim links live on
+  // their member's row instead.
+  const [invite, setInvite] = useState<InviteCode | null>(null)
   const [copied, setCopied] = useState(false)
   // Plain links default to view-only, so a link that leaks can't edit.
   const [linkRole, setLinkRole] = useState<GrantableRole>('viewer')
   const [activeInvites, setActiveInvites] = useState<ActiveInvite[] | null>(null)
+  // Member whose claim link was just copied, or (clipboard unavailable) whose
+  // link is shown on the row for copying by hand.
+  const [rowLink, setRowLink] = useState<{ memberId: string; copied: boolean } | null>(null)
 
+  const loadSeq = useRef(0)
   const loadInvites = useCallback(() => {
     if (!canManage) return
+    // Loads overlap (a ghost added, then its link minted); only the newest lands.
+    const seq = ++loadSeq.current
     api
       .listInvites(tripId)
-      .then((res) => setActiveInvites(res.items))
+      .then((res) => {
+        if (seq === loadSeq.current) setActiveInvites(res.items)
+      })
       .catch(toastError)
   }, [canManage, tripId, toastError])
 
-  useEffect(loadInvites, [loadInvites])
+  // Claiming or removing a ghost revokes its link on the server, and either
+  // can arrive from someone else over realtime: reload when the ghosts change.
+  const ghostKey = data.people
+    .filter((p) => !p.userId)
+    .map((p) => p.id)
+    .join(',')
+  useEffect(loadInvites, [loadInvites, ghostKey])
+
+  const claimInvites = useMemo(
+    () =>
+      new Map(
+        (activeInvites ?? [])
+          .filter((i) => i.claimMemberId)
+          .map((i) => [i.claimMemberId!, i]),
+      ),
+    [activeInvites],
+  )
 
   const addableFriends = friends.filter(
     (f) => !data.people.some((p) => p.userId === f.id),
@@ -95,20 +119,39 @@ export function PeopleSheet({
     }
   }
 
-  async function mint(claimMember?: Person, email?: string) {
+  /** A plain join link, shown and copied in the share card. */
+  async function mintLink() {
     const minted = await api.createInvite(tripId, {
       expiresInDays: INVITE_EXPIRY_DAYS,
-      // A claim link stands in for someone already splitting the trip, so it
-      // keeps the server's editor default.
-      ...(claimMember ? { claimMemberId: claimMember.id } : { role: linkRole }),
-      ...(email ? { email } : {}),
+      role: linkRole,
     })
-    setInvite({ ...minted, forName: claimMember?.name })
-    if (minted.email) toast(`Invite emailed to ${minted.email}`)
+    setInvite(minted)
     loadInvites()
     // If the clipboard is unavailable (non-secure context), the link stays
     // visible below.
     setCopied(await copyText(inviteUrl(minted.code)))
+  }
+
+  /**
+   * A link for `member` to claim their spot. Emailed when there's an address;
+   * otherwise copied for the owner to pass on. A claim link keeps the server's
+   * editor default: it stands in for someone already splitting the trip.
+   */
+  async function mintClaim(member: Person, email?: string) {
+    const minted = await api.createInvite(tripId, {
+      expiresInDays: INVITE_EXPIRY_DAYS,
+      claimMemberId: member.id,
+      ...(email ? { email } : {}),
+    })
+    loadInvites()
+    if (minted.email) toast(`Invite emailed to ${minted.email}`)
+    else await copyClaimLink(member, minted.code)
+  }
+
+  async function copyClaimLink(member: Person, code: string) {
+    const ok = await copyText(inviteUrl(code))
+    setRowLink({ memberId: member.id, copied: ok })
+    if (ok) toast(`Link copied — whoever opens it becomes ${member.name}`)
   }
 
   function resend(code: string, email: string) {
@@ -129,6 +172,7 @@ export function PeopleSheet({
     await run(async () => {
       await api.revokeInvite(tripId, link.code)
       if (invite?.code === link.code) setInvite(null)
+      if (link.claimMemberId && rowLink?.memberId === link.claimMemberId) setRowLink(null)
       setActiveInvites((prev) => prev?.filter((i) => i.code !== link.code) ?? prev)
     })
   }
@@ -155,7 +199,7 @@ export function PeopleSheet({
           data.people.map((p) => p.name),
         ),
       })
-      if (canManage) await mint(member, email)
+      if (canManage) await mintClaim(member, email)
     })
   }
 
@@ -176,59 +220,103 @@ export function PeopleSheet({
       <LedgerCard>
         {data.people.map((p) => {
           const isYou = p.userId === user.id
+          const pending = p.userId ? undefined : claimInvites.get(p.id)
+          const showLink = pending && rowLink?.memberId === p.id && !rowLink.copied
           return (
             <div
               key={p.id}
-              className="group flex items-center gap-3 border-b border-border px-3 py-2.5 text-sm last:border-b-0 sm:px-4"
+              className="border-b border-border px-3 py-2.5 text-sm last:border-b-0 sm:px-4"
             >
-              <PersonAvatar person={p} size="md" />
-              <div className="min-w-0 flex-1">
-                <span className="truncate font-medium text-foreground">
-                  {p.name}
-                </span>
+              <div className="group flex items-center gap-3">
+                <PersonAvatar person={p} size="md" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-foreground">{p.name}</p>
+                  {pending?.email && (
+                    <p className="truncate text-xs text-muted-foreground">{pending.email}</p>
+                  )}
+                </div>
+                <MemberBadge person={p} isYou={isYou} invited={!!pending} />
+                {p.userId && p.role !== 'owner' && canManage ? (
+                  <select
+                    aria-label={`Access for ${p.name}`}
+                    value={p.role === 'viewer' ? 'viewer' : 'editor'}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void run(() => onSetRole(p.id, e.target.value as GrantableRole))
+                    }
+                    className={cn(CONTROL_BASE, 'h-8 shrink-0 px-2 text-xs')}
+                  >
+                    <option value="editor">{ROLE_LABEL.editor}</option>
+                    <option value="viewer">{ROLE_LABEL.viewer}</option>
+                  </select>
+                ) : (
+                  p.userId && <Badge>{ROLE_LABEL[p.role ?? 'editor']}</Badge>
+                )}
+                {pending && canManage && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void copyClaimLink(p, pending.code)}
+                      className="gap-1"
+                      aria-label={`Copy ${p.name}'s invite link`}
+                    >
+                      <Copy className="size-3.5" aria-hidden />
+                      <span className="hidden sm:inline">
+                        {rowLink?.memberId === p.id && rowLink.copied ? 'Copied' : 'Copy link'}
+                      </span>
+                    </Button>
+                    {pending.email && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void resend(pending.code, pending.email!)}
+                        className="gap-1"
+                        aria-label={`Resend invite to ${pending.email}`}
+                      >
+                        <Mail className="size-3.5" aria-hidden />
+                        <span className="hidden sm:inline">Resend</span>
+                      </Button>
+                    )}
+                  </>
+                )}
+                {!p.userId && !pending && canManage && activeInvites && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void run(() => mintClaim(p))}
+                    className="gap-1"
+                    title={`Create a link ${p.name} can open to claim this spot`}
+                  >
+                    <Link className="size-3.5" aria-hidden />
+                    <span className="hidden sm:inline">Invite to claim</span>
+                    <span className="sm:hidden">Invite</span>
+                  </Button>
+                )}
+                {!isYou && canManage && p.role !== 'owner' && (
+                  <RowDeleteButton
+                    label={`Remove ${p.name}`}
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `Remove ${p.name} from this trip?`,
+                        confirmLabel: 'Remove',
+                        destructive: true,
+                      })
+                      if (ok) void run(() => onRemoveMember(p.id))
+                    }}
+                  />
+                )}
               </div>
-              <MemberBadge person={p} isYou={isYou} />
-              {p.userId && p.role !== 'owner' && canManage ? (
-                <select
-                  aria-label={`Access for ${p.name}`}
-                  value={p.role === 'viewer' ? 'viewer' : 'editor'}
-                  disabled={busy}
-                  onChange={(e) =>
-                    void run(() => onSetRole(p.id, e.target.value as GrantableRole))
-                  }
-                  className={cn(CONTROL_BASE, 'h-8 shrink-0 px-2 text-xs')}
-                >
-                  <option value="editor">{ROLE_LABEL.editor}</option>
-                  <option value="viewer">{ROLE_LABEL.viewer}</option>
-                </select>
-              ) : (
-                p.userId && <Badge>{ROLE_LABEL[p.role ?? 'editor']}</Badge>
-              )}
-              {!p.userId && canManage && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void run(() => mint(p))}
-                  className="gap-1"
-                  title={`Create a link ${p.name} can open to claim this spot`}
-                >
-                  <Link className="size-3.5" aria-hidden />
-                  <span className="hidden sm:inline">Invite to claim</span>
-                  <span className="sm:hidden">Invite</span>
-                </Button>
-              )}
-              {!isYou && canManage && p.role !== 'owner' && (
-                <RowDeleteButton
-                  label={`Remove ${p.name}`}
-                  onClick={async () => {
-                    const ok = await confirm({
-                      title: `Remove ${p.name} from this trip?`,
-                      confirmLabel: 'Remove',
-                      destructive: true,
-                    })
-                    if (ok) void run(() => onRemoveMember(p.id))
-                  }}
+              {showLink && (
+                <input
+                  readOnly
+                  autoFocus
+                  value={inviteUrl(pending.code)}
+                  onFocus={(e) => e.target.select()}
+                  aria-label={`Invite link for ${p.name}`}
+                  className="mt-2 w-full rounded-md border border-border bg-muted/60 px-3 py-1.5 font-mono text-xs text-foreground outline-none"
                 />
               )}
             </div>
@@ -302,7 +390,7 @@ export function PeopleSheet({
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => void run(() => mint())}
+              onClick={() => void run(mintLink)}
               className="gap-1"
             >
               <Link className="size-3.5" aria-hidden />
@@ -321,28 +409,13 @@ export function PeopleSheet({
                   <Copy className="size-3.5" aria-hidden />
                   {copied ? 'Copied' : 'Copy'}
                 </Button>
-                {invite.email && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void resend(invite.code, invite.email!)}
-                    className="gap-1"
-                  >
-                    <Mail className="size-3.5" aria-hidden />
-                    Resend email
-                  </Button>
-                )}
               </>
             )}
           </div>
           {invite && (
             <p className="mt-2 text-xs text-muted-foreground">
-              {invite.forName
-                ? `Anyone who opens this link becomes ${invite.forName}, history included.`
-                : `Anyone who opens this link joins as a new member (${ROLE_LABEL[invite.role].toLowerCase()}).`}{' '}
+              {`Anyone who opens this link joins as a new member (${ROLE_LABEL[invite.role].toLowerCase()}).`}{' '}
               Expires in {INVITE_EXPIRY_DAYS} days.
-              {invite.email && ` Emailed to ${invite.email}.`}
             </p>
           )}
           {activeInvites && activeInvites.length > 0 && (
@@ -357,7 +430,7 @@ export function PeopleSheet({
                       …{link.code.slice(-6)}
                     </span>
                     {link.claimName && (
-                      <span className="truncate text-muted-foreground">claims {link.claimName}</span>
+                      <span className="truncate text-muted-foreground">for {link.claimName}</span>
                     )}
                     {link.email && (
                       <span className="hidden truncate text-muted-foreground sm:inline">
@@ -368,17 +441,6 @@ export function PeopleSheet({
                     <span className="hidden text-muted-foreground sm:inline">
                       {expiryLabel(link.expiresAt) ?? 'Never expires'}
                     </span>
-                    {link.email && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void resend(link.code, link.email!)}
-                        aria-label={`Resend invite to ${link.email}`}
-                      >
-                        Resend
-                      </Button>
-                    )}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -406,7 +468,22 @@ export function PeopleSheet({
   )
 }
 
-function MemberBadge({ person, isYou }: { person: Person; isYou: boolean }) {
-  const label = isYou ? 'you' : person.userId ? 'linked' : 'no account'
+function MemberBadge({
+  person,
+  isYou,
+  invited,
+}: {
+  person: Person
+  isYou: boolean
+  /** Has a live claim link (only known to the owner). */
+  invited: boolean
+}) {
+  const label = isYou
+    ? 'you'
+    : person.userId
+      ? 'linked'
+      : invited
+        ? 'invited'
+        : 'no account'
   return <Badge highlight={isYou}>{label}</Badge>
 }

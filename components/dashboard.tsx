@@ -348,7 +348,7 @@ function JoinTripRow({
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 404
-          ? "That invite link doesn't work or has expired."
+          ? "That invite link doesn't work — it may have expired or already been used."
           : errorMessage(err),
       )
       setBusy(false)

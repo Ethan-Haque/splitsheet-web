@@ -157,6 +157,8 @@ export type InviteCode = {
   role: GrantableRole
   /** Where the server emailed the link, if it did. */
   email: string | null
+  /** The placeholder member this link claims; null for a plain join link. */
+  claimMemberId: string | null
 }
 /** A link that still works, as the owner sees it in the share card. */
 export type ActiveInvite = {
@@ -164,7 +166,12 @@ export type ActiveInvite = {
   role: GrantableRole
   expiresAt: string | null
   createdAt: string
-  /** The placeholder this link claims, while still unclaimed. */
+  /**
+   * The placeholder member this link claims. The server revokes a claim link
+   * once its member is claimed, removed or re-invited, so this is always a
+   * member still waiting; at most one live link has a given id.
+   */
+  claimMemberId: string | null
   claimName: string | null
   /** Where the link was emailed, if it was; resend goes back there. */
   email: string | null
@@ -172,7 +179,8 @@ export type ActiveInvite = {
 /**
  * Public invite-link preview: enough to show the invitee what they're joining.
  * The server withholds the trip id, every amount, and all emails and account
- * ids, and reduces names to a given name (or a masked address).
+ * ids, and reduces names to a given name (or a masked address); the address
+ * an invite was emailed to only ever arrives masked.
  */
 export type InvitePreview = {
   tripName: string
@@ -191,6 +199,10 @@ export type InvitePreview = {
   /** What joining grants. */
   role: GrantableRole
   expiresAt: string | null
+  /** The address the link was emailed to, masked (`a•••@example.com`). */
+  sentTo: string | null
+  /** Whether that address is the viewer's; null if signed out or never emailed. */
+  sentToYou: boolean | null
 }
 export type TripPatch = Partial<
   Pick<
