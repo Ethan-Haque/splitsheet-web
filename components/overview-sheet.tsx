@@ -38,6 +38,7 @@ import { TripInsights } from '@/components/trip-insights'
 import { BudgetProgress } from '@/components/budget-progress'
 import { PaymentList, type PaymentActions } from '@/components/payment-row'
 import { PositionHeader } from '@/components/position-header'
+import { TransferAssist } from '@/components/transfer-assist'
 import {
   COL,
   Caption,
@@ -300,6 +301,7 @@ export function OverviewSheet({
                     Mark paid
                   </Button>
                 )}
+                <TransferAssist tripId={tripId} data={data} transfer={t} />
               </div>
             )
           })

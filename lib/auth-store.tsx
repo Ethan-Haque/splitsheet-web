@@ -28,6 +28,8 @@ type AuthContextValue = AuthState & {
   /** Adopts a session the server already started (verify and reset links). */
   signInWith: (user: AuthUser) => void
   logout: () => Promise<void>
+  /** Saves how trip-mates should pay you; blank clears it. */
+  updatePayInfo: (payInfo: string | null) => Promise<AuthUser>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -75,6 +77,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout: async () => {
         await api.logout()
         setState({ status: 'signedOut', user: null })
+      },
+      updatePayInfo: async (payInfo) => {
+        const user = await api.updateMe({ payInfo })
+        setState({ status: 'signedIn', user })
+        return user
       },
     }),
     [state],

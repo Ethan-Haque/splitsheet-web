@@ -1,5 +1,6 @@
 'use client'
 
+import { AccountSheet } from '@/components/account-sheet'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ChevronLeft,
@@ -54,6 +55,7 @@ export function Dashboard({
   const { summaries, joinTripByCode } = useTrips()
   const user = useCurrentUser()
   const { logout } = useAuth()
+  const [accountOpen, setAccountOpen] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [joining, setJoining] = useState(false)
@@ -131,13 +133,16 @@ export function Dashboard({
           </div>
 
           <ThemeToggle />
-          <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chart-1 text-sm font-semibold text-white"
-            title={user.displayName}
-            aria-label={`Signed in as ${user.displayName}`}
+          <button
+            type="button"
+            onClick={() => setAccountOpen(true)}
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chart-1 text-sm font-semibold text-white transition hover:opacity-90"
+            title={`${user.displayName}: account and pay details`}
+            aria-label={`Account (signed in as ${user.displayName})`}
           >
             {user.displayName.slice(0, 1).toUpperCase()}
-          </span>
+          </button>
+          {accountOpen && <AccountSheet onClose={() => setAccountOpen(false)} />}
           <button
             onClick={() => logout().catch(() => {})}
             aria-label="Sign out"

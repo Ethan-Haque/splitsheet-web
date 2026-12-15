@@ -24,6 +24,7 @@ import { PersonCharges } from '@/components/person-charges'
 import { PaymentList, type PaymentActions } from '@/components/payment-row'
 import { useCan } from '@/lib/trip-role'
 import { useCurrentUser } from '@/lib/auth-store'
+import { TransferAssist } from '@/components/transfer-assist'
 import {
   COL,
   LEDGER_ROW,
@@ -37,6 +38,7 @@ import {
 } from '@/components/ledger'
 
 export function PersonSheet({
+  tripId,
   data,
   person,
   balances,
@@ -46,6 +48,7 @@ export function PersonSheet({
   onRecordSettlement,
   paymentActions,
 }: {
+  tripId: string
   data: TripData
   person: Person
   balances: Record<string, number>
@@ -185,6 +188,7 @@ export function PersonSheet({
                     Mark paid
                   </Button>
                 )}
+                <TransferAssist tripId={tripId} data={data} transfer={s} />
               </div>
             )
           })

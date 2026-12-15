@@ -51,7 +51,21 @@ export function errorMessage(err: unknown): string {
   return 'Something went wrong'
 }
 
-export type AuthUser = { id: string; email: string; displayName: string }
+export type AuthUser = {
+  id: string
+  email: string
+  displayName: string
+  /** How trip-mates should pay this user; only `me` returns it. */
+  payInfo?: string | null
+}
+
+/** Settle-up extras for a trip: members' pay info and the caller's recent reminders. */
+export type SettleInfo = {
+  /** By member id; only linked members who set some. */
+  payInfo: Record<string, string>
+  /** By member id: when the caller last reminded them, within the last day. */
+  reminded: Record<string, string>
+}
 /** Another account this user has befriended; `id` is the friend's user id. */
 export type Friend = { id: string; email: string; displayName: string }
 
@@ -307,6 +321,14 @@ export type PresenceReport = {
 
 export const api = {
   me: () => request<AuthUser>('/api/auth/me'),
+  updateMe: (body: { payInfo: string | null }) =>
+    request<AuthUser>('/api/auth/me', { method: 'PATCH', json: body }),
+  getSettleInfo: (tripId: string) => request<SettleInfo>(`/api/trips/${tripId}/settle-info`),
+  remindMember: (tripId: string, body: { toMemberId: string; amount: number }) =>
+    request<{ toMemberId: string; remindedAt: string }>(`/api/trips/${tripId}/reminders`, {
+      method: 'POST',
+      json: body,
+    }),
   /** Creates the account unverified and emails a link; no session until it's followed. */
   register: (body: { email: string; password: string; displayName: string; next?: string }) =>
     request<{ email: string }>('/api/auth/register', { method: 'POST', json: body }),

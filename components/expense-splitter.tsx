@@ -310,6 +310,7 @@ export function ExpenseSplitter({
                   />
                 ) : activePerson ? (
                   <PersonSheet
+                    tripId={trip.id}
                     data={trip}
                     person={activePerson}
                     balances={balances}
