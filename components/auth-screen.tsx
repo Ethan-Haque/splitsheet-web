@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AuthCard, AuthFrame, CheckInbox } from '@/components/auth-frame'
+import { AuthIntro } from '@/components/auth-showcase'
 import { PasswordRequirements } from '@/components/password-requirements'
 import { Button } from '@/components/ui/button'
 import { Field, PasswordInput, TextInput } from '@/components/ui/field'
@@ -216,7 +217,7 @@ export function AuthScreen({
   )
 
   return (
-    <AuthFrame aside={aside}>
+    <AuthFrame aside={aside} intro={!banner && <AuthIntro />}>
       {banner}
 
       <AuthCard
@@ -224,10 +225,12 @@ export function AuthScreen({
         onSubmit={submit}
         tabs={<ModeTabs mode={mode} onSelect={switchMode} ids={tabIds} />}
         panel={{ id: tabIds.panel, labelledBy: tabIds[mode] }}
-        title={mode === 'login' ? 'Sign in' : 'Create your account'}
+        // The open tab already names the mode, and the button repeats it, so
+        // the heading greets rather than saying "Sign in" a third time.
+        title={mode === 'login' ? 'Welcome back' : 'Create your account'}
         description={
           mode === 'login'
-            ? 'Welcome back — your trips are waiting.'
+            ? 'Your trips are waiting.'
             : 'Track and split trip expenses with your crew.'
         }
       >
@@ -298,7 +301,7 @@ export function AuthScreen({
         {mode === 'login' && (
           <Link
             href="/forgot-password"
-            className="mt-2 inline-block text-xs font-medium text-primary hover:underline"
+            className="mt-1 inline-block py-1.5 text-sm font-medium text-primary hover:underline"
           >
             Forgot password?
           </Link>

@@ -165,7 +165,7 @@ test.describe('live smoke', () => {
 
   test('serves the auth screen', async () => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Sign in', selected: true })).toBeVisible()
   })
 
   test('authenticates', async () => {

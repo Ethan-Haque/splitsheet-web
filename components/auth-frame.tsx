@@ -20,9 +20,12 @@ import { cn } from '@/lib/utils'
  */
 export function AuthFrame({
   aside,
+  intro,
   children,
 }: {
   aside?: React.ReactNode
+  /** Phone-only lines above the content, standing in for the hidden showcase. */
+  intro?: React.ReactNode
   children: React.ReactNode
 }) {
   const showcase = aside === undefined
@@ -40,8 +43,13 @@ export function AuthFrame({
       </header>
 
       <div className={cn('flex flex-1 flex-col', second && 'lg:grid lg:grid-cols-2')}>
-        <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-          <div className="w-full max-w-sm">{children}</div>
+        {/* Top-aligned on phones: a centred card leaves dead space above it,
+            and jumps when the on-screen keyboard resizes the viewport. */}
+        <main className="flex flex-1 items-start justify-center px-4 pb-10 pt-6 sm:items-center sm:px-6 sm:py-10">
+          <div className="w-full max-w-sm">
+            {intro && showcase && <div className="mb-5 lg:hidden">{intro}</div>}
+            {children}
+          </div>
         </main>
 
         {second && (
@@ -89,7 +97,9 @@ export function AuthCard({
       id={panel?.id}
       role={panel ? 'tabpanel' : undefined}
       aria-labelledby={panel?.labelledBy}
-      className="p-5 sm:p-6"
+      // 16px inputs on phones: iOS Safari zooms the page into any field
+      // whose text is smaller, and doesn't zoom back out.
+      className="p-4 max-sm:[&_input]:text-base sm:p-6"
     >
       <h1 className="text-lg font-semibold tracking-tight text-foreground">{title}</h1>
       {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}

@@ -145,7 +145,7 @@ function PasswordInput({ className, ...props }: Omit<React.ComponentProps<'input
   const Icon = visible ? EyeOff : Eye
   return (
     <span className="relative block">
-      <TextInput {...props} type={visible ? 'text' : 'password'} className={cn('pr-9', className)} />
+      <TextInput {...props} type={visible ? 'text' : 'password'} className={cn('pr-10', className)} />
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
@@ -154,7 +154,7 @@ function PasswordInput({ className, ...props }: Omit<React.ComponentProps<'input
         aria-pressed={visible}
         aria-label="Show password"
         title={visible ? 'Hide password' : 'Show password'}
-        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <Icon className="size-4" aria-hidden />
       </button>

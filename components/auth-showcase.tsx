@@ -141,3 +141,23 @@ export function ProductPoints({ className }: { className?: string }) {
     </ul>
   )
 }
+
+/**
+ * The showcase's message for phones, where the sheet itself is hidden: two
+ * lines above the form, so a first visit still says what this is.
+ */
+export function AuthIntro() {
+  return (
+    <div>
+      <p className="text-xs font-medium uppercase tracking-wide text-primary">
+        Shared trip expenses
+      </p>
+      <p className="mt-1 text-xl font-semibold tracking-tight text-foreground text-balance">
+        Split your next trip without the spreadsheet math.
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Everyone logs what they pay; Splitsheet works out who owes whom.
+      </p>
+    </div>
+  )
+}
