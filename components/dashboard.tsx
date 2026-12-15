@@ -73,7 +73,16 @@ function useCreateTripDialog() {
         if (next && el) el.style.viewTransitionName = CREATE_PANEL_VT
       },
       update: () => {
-        if (el) el.style.viewTransitionName = next ? '' : CREATE_PANEL_VT
+        if (el) {
+          el.style.viewTransitionName = next ? '' : CREATE_PANEL_VT
+          // The dialog grew out of the button, so the button is gone while it
+          // is open. Shown again before the dialog closes, so its focus can
+          // return there and the close can shrink into it. Button's
+          // `transition-all` would hold `hidden` off for its duration, long
+          // enough for the morph to capture the button behind the dialog.
+          el.style.transition = next ? 'none' : ''
+          el.style.visibility = next ? 'hidden' : ''
+        }
         flushSync(() => setOpen(next))
       },
       after: () => {
