@@ -69,6 +69,24 @@ export type SettleInfo = {
 /** Another account this user has befriended; `id` is the friend's user id. */
 export type Friend = { id: string; email: string; displayName: string }
 
+/**
+ * Whether the last request got an answer. `navigator.onLine` stays true on a
+ * captive or dead Wi-Fi, so the app also watches its own requests: these
+ * events fire when that changes (see lib/offline-store.ts).
+ */
+let lastReachable = true
+
+/** False after a request failed to reach the API, until one gets through. */
+export function isApiReachable(): boolean {
+  return lastReachable
+}
+
+function reportReachable(reachable: boolean) {
+  if (reachable === lastReachable || typeof window === 'undefined') return
+  lastReachable = reachable
+  window.dispatchEvent(new Event(reachable ? 'api:reachable' : 'api:unreachable'))
+}
+
 async function request<T>(
   path: string,
   init: { method?: string; json?: unknown; form?: FormData; keepalive?: boolean } = {},
@@ -95,8 +113,10 @@ async function request<T>(
       keepalive: init.keepalive,
     })
   } catch {
+    reportReachable(false)
     throw new ApiError(0, "Can't reach Splitsheet right now. Check your connection and try again.")
   }
+  reportReachable(true)
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`

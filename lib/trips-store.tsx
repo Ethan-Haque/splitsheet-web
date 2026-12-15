@@ -26,12 +26,33 @@ import {
   type SettlementPatch,
   type TripPatch,
 } from '@/lib/api'
+import {
+  PENDING_PREFIX,
+  flushQueue,
+  isOfflineError,
+  pendingExpense,
+  withPending,
+  withoutError,
+  type QueuedAdd,
+} from '@/lib/offline-queue'
+import {
+  cacheSummaries,
+  cacheTrip,
+  cachedSummaries,
+  cachedTrip,
+  enqueue,
+  getQueue,
+  loadQueue,
+  setQueue,
+} from '@/lib/offline-store'
 
 /** Trailing delay before a rename is PATCHed (the input fires per keystroke). */
 const RENAME_DEBOUNCE_MS = 500
 
 /** How often a visible tab re-fetches to pick up other members' edits. */
 const REFRESH_INTERVAL_MS = 30_000
+/** How often expenses added offline are retried. */
+const SYNC_INTERVAL_MS = 5_000
 /** Focus/visibility refreshes are skipped this soon after the previous one. */
 const MIN_REFRESH_GAP_MS = 5_000
 
@@ -146,6 +167,10 @@ type TripsContextValue = {
    * member-removal event evict the current user from the trip.
    */
   applyServerEvent: (event: ServerEvent, currentUserId: string) => void
+  /** Sends an expense the server refused once more (after a role change, say). */
+  retryPending: (tempId: string) => void
+  /** Drops an expense added offline that hasn't been saved. */
+  discardPending: (tempId: string) => void
 }
 
 const TripsContext = createContext<TripsContextValue | null>(null)
@@ -186,6 +211,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     try {
       const data = await api.listTripSummaries()
       lastRefreshAt.current = Date.now()
+      cacheSummaries(data)
       if (mutationEpoch.current === epoch) {
         setSummariesState(data)
         summariesStale.current = false
@@ -219,14 +245,29 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       lastRefreshAt.current = Date.now()
       if (openTripId.current !== tripId) return
       if ('unchanged' in data && data.unchanged) return
+      cacheTrip(data as Trip)
+      // Expenses added offline stay on screen until they're sent.
+      const queue = await loadQueue()
+      if (openTripId.current !== tripId) return
       if (mutationEpoch.current === epoch) {
-        setOpenTripRaw(data as Trip)
+        setOpenTripRaw(withPending(data as Trip, queue))
         setOpenTripStatus('ready')
         setOpenTripError(null)
       }
     } catch (err) {
       if (openTripId.current !== tripId) return
       if (since) return // background poll: stale data beats a blank screen
+      if (isOfflineError(err)) {
+        // No connection: show the copy from the last visit, if there is one.
+        const [cached, queue] = await Promise.all([cachedTrip(tripId), loadQueue()])
+        if (openTripId.current !== tripId) return
+        if (cached) {
+          setOpenTripRaw(withPending(cached, queue))
+          setOpenTripStatus('ready')
+          setOpenTripError(null)
+          return
+        }
+      }
       if (err instanceof ApiError && err.status === 404) {
         setOpenTripStatus('notFound')
       } else {
@@ -309,12 +350,21 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (cancelled) return
         lastRefreshAt.current = Date.now()
+        cacheSummaries(data)
         setSummariesState(data)
         summariesStale.current = false
         setLoadError(null)
       })
-      .catch((err) => {
-        if (!cancelled) setLoadError(errorMessage(err))
+      .catch(async (err) => {
+        // Offline: the dashboard from last time beats an error screen.
+        const cached = isOfflineError(err) ? await cachedSummaries() : undefined
+        if (cancelled) return
+        if (cached) {
+          setSummariesState(cached)
+          summariesStale.current = true
+          return
+        }
+        setLoadError(errorMessage(err))
       })
     return () => {
       cancelled = true
@@ -411,6 +461,84 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     [patchTrip, dropTrip, loadSummaries],
   )
 
+  /**
+   * Sends expenses added offline, oldest first, swapping each pending row for
+   * the saved one. Refused ones stay, marked, until retried or discarded.
+   */
+  const syncing = useRef(false)
+  const syncQueue = useCallback(async () => {
+    if (syncing.current || !navigator.onLine) return
+    // Claimed before the first await, so overlapping triggers can't both send.
+    syncing.current = true
+    try {
+      const toSend = (await loadQueue()).filter((q) => !q.error)
+      if (toSend.length === 0) return
+      const result = await flushQueue(toSend, (q) => api.addExpense(q.tripId, q.body))
+      const syncedIds = new Set(result.synced.map((s) => s.item.tempId))
+      const updated = new Map(result.remaining.map((q) => [q.tempId, q]))
+      // Re-read: more may have been queued while this flush was sending.
+      setQueue(
+        getQueue()
+          .filter((q) => !syncedIds.has(q.tempId))
+          .map((q) => updated.get(q.tempId) ?? q),
+      )
+      for (const { item, created } of result.synced) {
+        // A refetch may already have brought the saved row in beside the
+        // pending one; keep exactly one.
+        patchTrip(item.tripId, (t) => ({
+          ...t,
+          expenses: t.expenses
+            .filter((e) => e.id !== created.id)
+            .map((e) => (e.id === item.tempId ? created : e)),
+        }))
+      }
+      // Pick up the server's view (totals, others' edits) now that ours landed.
+      const open = openTripId.current
+      if (open && result.synced.some((s) => s.item.tripId === open)) void loadOpenTrip(open)
+    } finally {
+      syncing.current = false
+    }
+  }, [patchTrip, loadOpenTrip])
+
+  useEffect(() => {
+    const sync = () => void syncQueue()
+    sync()
+    window.addEventListener('online', sync)
+    window.addEventListener('api:reachable', sync)
+    // Cheap when nothing is queued; with something queued it doubles as the
+    // reconnect check when the browser never reports going offline.
+    const timer = setInterval(sync, SYNC_INTERVAL_MS)
+    return () => {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('api:reachable', sync)
+      clearInterval(timer)
+    }
+  }, [syncQueue])
+
+  const retryPending = useCallback(
+    (tempId: string) => {
+      setQueue(
+        getQueue().map((q) => (q.tempId === tempId ? withoutError(q) : q)),
+      )
+      void syncQueue()
+    },
+    [syncQueue],
+  )
+
+  const discardPending = useCallback(
+    (tempId: string) => {
+      const item = getQueue().find((q) => q.tempId === tempId)
+      setQueue(getQueue().filter((q) => q.tempId !== tempId))
+      if (item) {
+        patchTrip(item.tripId, (t) => ({
+          ...t,
+          expenses: t.expenses.filter((e) => e.id !== tempId),
+        }))
+      }
+    },
+    [patchTrip],
+  )
+
   const value = useMemo<TripsContextValue>(
     () => ({
       summaries: summaries ?? [],
@@ -423,6 +551,8 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       setOpenTripId,
       reloadOpenTrip,
       applyServerEvent,
+      retryPending,
+      discardPending,
       createTrip: async (input) => {
         const today = new Date().toISOString().slice(0, 10)
         const trip = await api.createTrip({
@@ -508,7 +638,26 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         setOpenTripRaw((prev) => (prev && prev.id === tripId ? null : prev))
       },
       addExpense: async (tripId, expense) => {
-        const created = await api.addExpense(tripId, expenseBody(expense))
+        const body = expenseBody(expense)
+        const queueIt = () => {
+          const item: QueuedAdd = {
+            tempId: `${PENDING_PREFIX}${crypto.randomUUID()}`,
+            tripId,
+            body,
+            queuedAt: new Date().toISOString(),
+          }
+          enqueue(item)
+          patchTrip(tripId, (t) => ({ ...t, expenses: [...t.expenses, pendingExpense(item)] }))
+        }
+        if (!navigator.onLine) return queueIt()
+        let created: Expense
+        try {
+          created = await api.addExpense(tripId, body)
+        } catch (err) {
+          // The browser thought it was online but the request never landed.
+          if (isOfflineError(err)) return queueIt()
+          throw err
+        }
         patchTrip(tripId, (t) => ({ ...t, expenses: [...t.expenses, created] }))
       },
       updateExpense: async (tripId, expenseId, patch) => {
@@ -595,6 +744,8 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       reloadTrips,
       patchTrip,
       applyServerEvent,
+      retryPending,
+      discardPending,
     ],
   )
 

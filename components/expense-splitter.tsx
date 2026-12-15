@@ -31,6 +31,7 @@ import {
 } from '@/components/settle-up-dialog'
 import type { PaymentActions } from '@/components/payment-row'
 import { SpreadsheetToolbar } from '@/components/spreadsheet-toolbar'
+import { OfflineBanner } from '@/components/offline-banner'
 import { SheetTabs } from '@/components/sheet-tabs'
 import { OverviewSheet } from '@/components/overview-sheet'
 import { PeopleSheet } from '@/components/people-sheet'
@@ -239,6 +240,7 @@ export function ExpenseSplitter({
             onBack={onBack && toolbarBack}
             backLabel={layerOpen ? 'Back to trip' : 'Back to trips'}
           />
+          <OfflineBanner tripId={trip.id} />
 
           {/* Named for the sheet cross-fade, and named *here* rather than on the
               sheet inside: a snapshot ignores its ancestors' clipping but honours

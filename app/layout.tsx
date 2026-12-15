@@ -18,12 +18,19 @@ const geistMono = Geist_Mono({
 // (env(safe-area-inset-bottom) is 0 without viewport-fit=cover).
 export const viewport: Viewport = {
   viewportFit: 'cover',
+  // The browser chrome around an installed app: the brand green on light, the dark background on dark.
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#15803d' },
+    { media: '(prefers-color-scheme: dark)', color: '#09090b' },
+  ],
 }
 
 export const metadata: Metadata = {
   title: 'Splitsheet',
   description:
     'Split trip expenses with friends — a spreadsheet-style ledger with per-person tabs, balances, and a settle-up plan.',
+  appleWebApp: { capable: true, title: 'Splitsheet', statusBarStyle: 'default' },
+  icons: { apple: '/icons/apple-touch-icon.png' },
 }
 
 // Runs before first paint so the persisted (or OS) theme is applied to <html>

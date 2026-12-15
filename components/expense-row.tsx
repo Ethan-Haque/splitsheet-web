@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageSquare, Pencil, ReceiptText } from 'lucide-react'
+import { CloudOff, MessageSquare, Pencil, ReceiptText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   formatDate,
@@ -18,6 +18,9 @@ import { CommentThread } from '@/components/comment-thread'
 import { Lightbox } from '@/components/ui/lightbox'
 import { assetUrl } from '@/lib/api'
 import { useCan } from '@/lib/trip-role'
+import { isPendingId } from '@/lib/offline-queue'
+import { usePendingAdds } from '@/lib/offline-store'
+import { useTrips } from '@/lib/trips-store'
 import {
   COL,
   LEDGER_ROW,
@@ -111,7 +114,9 @@ export function ExpenseRow({
   const [zoom, setZoom] = useState(false)
   const [showComments, setShowComments] = useState(false)
   const [showItems, setShowItems] = useState(false)
-  const canEdit = useCan('edit')
+  const pending = isPendingId(e.id)
+  // A row added offline can't be edited or discussed until the server has it.
+  const canEdit = useCan('edit') && !pending
   const payer = personById(data, e.paidBy)
   const editorPerson = editor ? viewerPerson(data, editor) : null
   const drafts = editor?.editing?.drafts ?? {}
@@ -171,7 +176,9 @@ export function ExpenseRow({
     </button>
   ) : null
 
-  const commentToggle = (
+  const pendingChip = pending ? <PendingChip tempId={e.id} /> : null
+
+  const commentToggle = pending ? null : (
     <button
       type="button"
       onClick={() => setShowComments((v) => !v)}
@@ -201,8 +208,10 @@ export function ExpenseRow({
     <div
       role="rowgroup"
       data-expense-id={e.id}
+      data-pending={pending || undefined}
       className={cn(
         'group border-b border-border text-sm transition-colors last:border-b-0 hover:bg-muted/40',
+        pending && 'bg-muted/30 text-muted-foreground [&_.text-foreground]:text-muted-foreground',
         editorPerson && cn('ring-1 ring-inset', CHART_RING[editorPerson.color]),
       )}
     >
@@ -216,6 +225,7 @@ export function ExpenseRow({
           {receiptThumb}
           {itemsToggle}
           {commentToggle}
+          {pendingChip}
           {editorPerson && <EditingChip person={editorPerson} />}
           <span className="text-right font-mono tabular-nums text-foreground">
             {amountText}
@@ -251,6 +261,7 @@ export function ExpenseRow({
           {receiptThumb}
           {itemsToggle}
           {commentToggle}
+          {pendingChip}
           {editorPerson && <EditingChip person={editorPerson} />}
         </Cell>
         <Cell className={cn(COL.payer, 'flex items-center gap-1.5')}>
@@ -350,5 +361,43 @@ function ItemsBreakdown({ expense: e, data }: { expense: Expense; data: TripData
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** "Waiting to sync" on a row added offline, or why the server refused it. */
+function PendingChip({ tempId }: { tempId: string }) {
+  const item = usePendingAdds().find((q) => q.tempId === tempId)
+  const { retryPending, discardPending } = useTrips()
+  if (item?.error) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px]">
+        <span className="text-destructive" role="status">
+          Not saved: {item.error}
+        </span>
+        <button
+          type="button"
+          onClick={() => retryPending(tempId)}
+          className="font-medium text-foreground underline-offset-2 hover:underline"
+        >
+          Retry
+        </button>
+        <button
+          type="button"
+          onClick={() => discardPending(tempId)}
+          className="font-medium text-destructive underline-offset-2 hover:underline"
+        >
+          Discard
+        </button>
+      </span>
+    )
+  }
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+      title="Added while offline. It will be saved when you reconnect."
+    >
+      <CloudOff className="size-3" aria-hidden />
+      Waiting to sync
+    </span>
   )
 }

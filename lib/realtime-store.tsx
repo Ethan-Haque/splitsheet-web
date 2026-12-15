@@ -83,6 +83,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
     const connect = () => {
       if (disposed) return
+      // Offline, every attempt would fail; the 'online' listener reconnects.
+      if (!navigator.onLine) return
+      source?.close()
       source = new EventSource(eventsUrl(), { withCredentials: true })
       source.onopen = () => {
         retryDelay = 1000
@@ -139,9 +142,25 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         }
       }
     }
+    const goOffline = () => {
+      if (retryTimer) clearTimeout(retryTimer)
+      retryTimer = null
+      source?.close()
+      source = null
+    }
+    const goOnline = () => {
+      retryDelay = 1000
+      if (retryTimer) clearTimeout(retryTimer)
+      retryTimer = null
+      connect()
+    }
+    window.addEventListener('offline', goOffline)
+    window.addEventListener('online', goOnline)
     connect()
     return () => {
       disposed = true
+      window.removeEventListener('offline', goOffline)
+      window.removeEventListener('online', goOnline)
       if (retryTimer) clearTimeout(retryTimer)
       source?.close()
     }

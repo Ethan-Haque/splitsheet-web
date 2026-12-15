@@ -7,7 +7,8 @@ import {
   useMemo,
   useState,
 } from 'react'
-import { api, type AuthUser } from '@/lib/api'
+import { api, ApiError, type AuthUser } from '@/lib/api'
+import { cacheUser, cachedUser, clearOfflineData, forgetUser } from '@/lib/offline-store'
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn'
 
@@ -42,10 +43,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     api
       .me()
       .then((user) => {
+        cacheUser(user)
         if (!cancelled) setState({ status: 'signedIn', user })
       })
-      .catch(() => {
-        if (!cancelled) setState({ status: 'signedOut', user: null })
+      .catch((err) => {
+        if (cancelled) return
+        // No connection isn't a sign-out: open as whoever was last signed in
+        // here, from what's cached. A real 401 forgets them.
+        const offline = err instanceof ApiError && err.status === 0
+        const user = offline ? cachedUser() : null
+        if (user) {
+          setState({ status: 'signedIn', user })
+          return
+        }
+        if (err instanceof ApiError && err.status === 401) forgetUser()
+        setState({ status: 'signedOut', user: null })
       })
     return () => {
       cancelled = true
@@ -55,9 +67,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // The api client fires this on any 401, e.g. when the session expires.
   useEffect(() => {
     const onUnauthorized = () =>
-      setState((s) =>
-        s.status === 'signedIn' ? { status: 'signedOut', user: null } : s,
-      )
+      setState((s) => {
+        if (s.status !== 'signedIn') return s
+        forgetUser()
+        return { status: 'signedOut', user: null }
+      })
     window.addEventListener('api:unauthorized', onUnauthorized)
     return () => window.removeEventListener('api:unauthorized', onUnauthorized)
   }, [])
@@ -67,19 +81,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ...state,
       login: async (email, password) => {
         const user = await api.login({ email, password })
+        cacheUser(user)
         setState({ status: 'signedIn', user })
       },
       register: async (email, password, displayName, next) => {
         const res = await api.register({ email, password, displayName, next })
         return res.email
       },
-      signInWith: (user) => setState({ status: 'signedIn', user }),
+      signInWith: (user) => {
+        cacheUser(user)
+        setState({ status: 'signedIn', user })
+      },
       logout: async () => {
         await api.logout()
+        // The next person on this device must not see this account's trips.
+        await clearOfflineData()
         setState({ status: 'signedOut', user: null })
       },
       updatePayInfo: async (payInfo) => {
         const user = await api.updateMe({ payInfo })
+        cacheUser(user)
         setState({ status: 'signedIn', user })
         return user
       },

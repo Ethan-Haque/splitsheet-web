@@ -70,6 +70,9 @@ export function TripScreen({ tripId }: { tripId: string }) {
   const activeView = parseViewParam(viewParam)
 
   function selectSheet(personId: string | null) {
+    // Already there: navigating anyway costs a server round trip, and offline
+    // a failed one turns into a full page load that drops whatever was open.
+    if (personId === activePersonId && !activeView) return
     // replace() keeps high-frequency tab switches out of history: the URL
     // always names the open sheet, and Back returns to the dashboard. Picking
     // a tab also closes whatever view was layered over it.
