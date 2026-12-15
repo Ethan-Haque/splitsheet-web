@@ -183,6 +183,8 @@ test.describe('live smoke', () => {
   test('creates a trip with three people', async () => {
     await page.getByRole('button', { name: 'New trip' }).click()
     await page.getByLabel('Trip name').fill(tripName)
+    // New trip opens as a two-step dialog: details, then people.
+    await page.getByRole('dialog').getByRole('button', { name: 'Next', exact: true }).click()
 
     // Plain names, never emails: an email takes the invite branch and mints an
     // invite for a real address.
@@ -194,9 +196,9 @@ test.describe('live smoke', () => {
 
     await page.getByRole('button', { name: 'Create trip' }).click()
 
-    // The create form lives at /trips/new and labels its own "Trip name" box,
-    // so both a loose URL pattern and a field check pass without having gone
-    // anywhere. Wait on the trip screen's own toolbar, then pin the id.
+    // The create dialog labels its own "Trip name" box, so a field check passes
+    // without having gone anywhere. Wait on the trip screen's own toolbar, then
+    // pin the id.
     await expect(page.getByRole('button', { name: 'Add expense' })).toBeVisible()
     await expect(page).toHaveURL(/\/trips\/(?!new(?:$|\?))[^/]+$/)
     await expect(page.getByLabel('Trip name')).toHaveValue(tripName)

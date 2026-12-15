@@ -79,6 +79,11 @@ export const COVER_GRADIENTS = [
   'bg-linear-to-br from-amber-300 via-orange-400 to-rose-400',
 ] as const
 
+/** The cover a new trip gets by default: the next one in rotation. */
+export function nextCover(tripCount: number): string {
+  return COVER_GRADIENTS[tripCount % COVER_GRADIENTS.length]
+}
+
 /** The trip member linked to the given account, or null (not yet claimed). */
 export function memberIdForUser(
   data: Pick<TripData, 'people'>,
@@ -116,3 +121,18 @@ export function formatRange(startISO: string, endISO: string): string {
   return `${month(s)} ${s.getDate()} – ${month(e)} ${e.getDate()}, ${year}`
 }
 
+
+/** Nights between two ISO dates; 0 for a day trip or a range that runs backwards. */
+export function tripLength(startISO: string, endISO: string): number {
+  const s = Date.parse(startISO + 'T00:00:00Z')
+  const e = Date.parse(endISO + 'T00:00:00Z')
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return 0
+  return Math.round((e - s) / 86_400_000)
+}
+
+/** A trip's length for display: "Day trip", "1 night", "4 nights". */
+export function formatTripLength(startISO: string, endISO: string): string {
+  const n = tripLength(startISO, endISO)
+  if (n === 0) return 'Day trip'
+  return `${n} ${n === 1 ? 'night' : 'nights'}`
+}

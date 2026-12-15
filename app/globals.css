@@ -162,3 +162,108 @@ html[data-view-transition] [data-vt-opaque='captions'] {
 html[data-view-transition] [data-vt-opaque='captions'][data-stuck] {
   background-color: var(--card);
 }
+
+/* New trip: the dashboard's button grows into the dialog and shrinks back
+   (create-open / create-close), the dialog resizes between steps
+   (create-step), and on create it morphs into the trip's sheet (create).
+   Both images keep their natural size, clipped by the growing box, so the
+   button's label and the form are never stretched; they cross-fade instead.
+   Reduced motion skips all of it (lib/view-transition.ts). */
+::view-transition-group(new-trip) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* The box itself is the card: solid, edged and lifted like the dialog, so it
+   reads as one surface growing out of the button while the form fades in,
+   rather than the dashboard showing through a half-faded form. */
+::view-transition-image-pair(new-trip) {
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+
+::view-transition-old(new-trip),
+::view-transition-new(new-trip) {
+  block-size: 100%;
+  object-fit: none;
+  object-position: top center;
+}
+
+::view-transition-old(new-trip) {
+  animation: 160ms ease-out both vt-fade-out;
+}
+
+::view-transition-new(new-trip) {
+  animation: 260ms 60ms ease-out both vt-fade-in;
+}
+
+/* The button is small: keep it centred in the box while it fades. */
+html[data-vt-kind='create-open']::view-transition-old(new-trip),
+html[data-vt-kind='create-close']::view-transition-new(new-trip) {
+  object-position: center;
+}
+
+/* Steps swap in place: a quicker resize, and a plain cross-fade. */
+html[data-vt-kind='create-step']::view-transition-group(new-trip) {
+  animation-duration: 300ms;
+}
+html[data-vt-kind='create-step']::view-transition-old(new-trip) {
+  animation: 140ms ease-out both vt-fade-out;
+}
+html[data-vt-kind='create-step']::view-transition-new(new-trip) {
+  animation: 220ms 80ms ease-out both vt-fade-in;
+}
+
+/* The dimmed backdrop lives in `root`: fade it on the same clock. */
+html[data-vt-kind='create-open']::view-transition-old(root),
+html[data-vt-kind='create-open']::view-transition-new(root),
+html[data-vt-kind='create-close']::view-transition-old(root),
+html[data-vt-kind='create-close']::view-transition-new(root) {
+  animation-duration: 320ms;
+}
+
+/* Create: the dialog becomes the trip's sheet. Slower than a tab switch. */
+html[data-vt-kind='create']::view-transition-group(main-sheet) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+html[data-vt-kind='create']::view-transition-image-pair(main-sheet) {
+  overflow: hidden;
+}
+html[data-vt-kind='create']::view-transition-old(main-sheet),
+html[data-vt-kind='create']::view-transition-new(main-sheet) {
+  block-size: 100%;
+  object-fit: none;
+  object-position: top center;
+}
+html[data-vt-kind='create']::view-transition-old(main-sheet) {
+  animation: 200ms ease-out both vt-fade-out;
+}
+html[data-vt-kind='create']::view-transition-new(main-sheet) {
+  animation: 320ms 120ms ease-out both vt-fade-in;
+}
+html[data-vt-kind='create']::view-transition-old(root),
+html[data-vt-kind='create']::view-transition-new(root) {
+  animation-duration: 360ms;
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A modal dialog leaves the page behind it scrollable; hold it still. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}

@@ -32,7 +32,7 @@ export function WelcomeEmpty({
   onJoin,
 }: {
   displayName: string
-  onCreateTrip: () => void
+  onCreateTrip: (e: React.MouseEvent<HTMLElement>) => void
   onJoin: () => void
 }) {
   return (

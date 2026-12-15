@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { LogOut, Search, Table2, X } from 'lucide-react'
+import { LogOut, Search, X } from 'lucide-react'
 import { AccountSheet } from '@/components/account-sheet'
+import { BrandMark } from '@/components/brand-mark'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { CONTROL_BASE } from '@/components/ui/field'
 import { useAuth, useCurrentUser } from '@/lib/auth-store'
@@ -56,13 +57,8 @@ export function HomeHeader({
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-card">
       <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 sm:gap-3 sm:px-6">
-        <div className="mr-auto flex items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <Table2 className="size-5" aria-hidden />
-          </span>
-          <span className="text-base font-semibold tracking-tight text-foreground">
-            Splitsheet
-          </span>
+        <div className="mr-auto">
+          <BrandMark />
         </div>
 
         {showSearch && (

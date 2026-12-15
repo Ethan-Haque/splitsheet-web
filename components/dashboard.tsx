@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronLeft, ChevronRight, Link, Plus, SearchX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -16,6 +17,9 @@ import { MoneySummary } from '@/components/home/money-summary'
 import { SettleUpPanel } from '@/components/home/settle-up-panel'
 import { WelcomeEmpty } from '@/components/home/welcome-empty'
 import { TripsTable } from '@/components/trip-card'
+import { CreateTripDialog } from '@/components/create-trip/create-trip-dialog'
+import { CREATE_PANEL_VT } from '@/components/create-trip/create-trip-flow'
+import { withSyncViewTransition } from '@/lib/view-transition'
 
 /** Trips shown per page in the dashboard list. */
 const TRIPS_PER_PAGE = 10
@@ -29,13 +33,101 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'settled', label: 'Settled' },
 ]
 
+/** The query flag that marks the New trip dialog as open, so Back closes it. */
+const CREATE_PARAM = 'new'
+
+function createParamPresent(): boolean {
+  return new URLSearchParams(window.location.search).has(CREATE_PARAM)
+}
+
+/**
+ * The New trip dialog's open state, kept in the URL (`/?new`) so the browser's
+ * Back closes it and a reload reopens it. Opening grows the clicked button
+ * into the dialog, and closing shrinks it back, through a View Transition that
+ * hands the panel's transition name between the two.
+ */
+function useCreateTripDialog() {
+  // Read once on mount: the dashboard renders client-side only, behind auth.
+  const [open, setOpen] = useState(() => typeof window !== 'undefined' && createParamPresent())
+  // Mirrors `open` for the popstate listener, which outlives any one render.
+  const openRef = useRef(false)
+  const trigger = useRef<HTMLElement | null>(null)
+  // Whether we pushed the history entry, so closing can pop it instead of
+  // leaving a dead /?new behind for Back to land on.
+  const pushed = useRef(false)
+  // Escape in a field and the dialog's own cancel can both ask to close for
+  // one key press; only the first may pop history.
+  const closing = useRef(false)
+
+  useEffect(() => {
+    openRef.current = open
+    if (!open) closing.current = false
+  }, [open])
+
+  const animate = useCallback((next: boolean) => {
+    const el = trigger.current?.isConnected ? trigger.current : null
+    withSyncViewTransition({
+      kind: next ? 'create-open' : 'create-close',
+      before: () => {
+        if (next && el) el.style.viewTransitionName = CREATE_PANEL_VT
+      },
+      update: () => {
+        if (el) el.style.viewTransitionName = next ? '' : CREATE_PANEL_VT
+        flushSync(() => setOpen(next))
+      },
+      after: () => {
+        if (el) el.style.viewTransitionName = ''
+      },
+    })
+  }, [])
+
+  useEffect(() => {
+    const onPop = () => {
+      const next = createParamPresent()
+      if (!next) pushed.current = false
+      if (openRef.current !== next) animate(next)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [animate])
+
+  const openFrom = useCallback(
+    (el: HTMLElement | null) => {
+      trigger.current = el
+      closing.current = false
+      window.history.pushState(null, '', `${window.location.pathname}?${CREATE_PARAM}`)
+      pushed.current = true
+      animate(true)
+    },
+    [animate],
+  )
+
+  const close = useCallback(() => {
+    if (closing.current || !openRef.current) return
+    closing.current = true
+    if (pushed.current) {
+      // popstate runs the animated close.
+      window.history.back()
+      return
+    }
+    // Arrived on /?new directly: drop the flag in place.
+    window.history.replaceState(null, '', window.location.pathname)
+    animate(false)
+  }, [animate])
+
+  return { open, openFrom, close }
+}
+
 export function Dashboard({
   onOpenTrip,
-  onCreateTrip,
+  onTripCreated,
 }: {
   onOpenTrip: (tripId: string) => void
-  onCreateTrip: () => void
+  /** Leave for the new trip. Replaces the dialog's history entry. */
+  onTripCreated: (tripId: string) => void
 }) {
+  const createDialog = useCreateTripDialog()
+  const onCreateTrip = (e: React.MouseEvent<HTMLElement>) => createDialog.openFrom(e.currentTarget)
   const { summaries, joinTripByCode } = useTrips()
   const user = useCurrentUser()
   const [filter, setFilter] = useState<Filter>('all')
@@ -234,6 +326,10 @@ export function Dashboard({
           </div>
         )}
       </main>
+
+      {createDialog.open && (
+        <CreateTripDialog onCreated={onTripCreated} onClose={createDialog.close} />
+      )}
 
       {/* Thumb-reach actions below sm; from sm up they live in the money card. */}
       {!isNew && (

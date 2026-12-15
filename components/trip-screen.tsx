@@ -50,12 +50,18 @@ export function TripScreen({ tripId }: { tripId: string }) {
     return () => setOpenTripId(null)
   }, [tripId, setOpenTripId])
 
+  const ready = openTripStatus === 'ready' && openTrip?.id === tripId
+
   useBeforePaint(() => {
     // The params drive what's on screen, so this is the point where a pending
-    // sheet cross-fade has its new DOM to capture.
-    settleViewTransition()
+    // sheet cross-fade has its new DOM to capture. Arriving on the route, wait
+    // for the trip itself: settling on the loading note would capture a page
+    // with no sheet in it, and a morph into the sheet (New trip's dialog) would
+    // have nothing to land on. A trip that never loads is capped by the
+    // transition's own timeout.
+    if (ready) settleViewTransition()
     if (!viewParam) pushedViewRef.current = false
-  }, [sheetParam, viewParam])
+  }, [sheetParam, viewParam, ready])
 
   if (openTripStatus === 'notFound') {
     return (

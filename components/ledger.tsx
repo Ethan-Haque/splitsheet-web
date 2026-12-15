@@ -257,3 +257,28 @@ export function Stat({ label, value }: { label: string; value: string }) {
     </div>
   )
 }
+
+/**
+ * One figure in a header card's stat strip (a `<dl>` of cells split by rules):
+ * a caption over a mono value. The big sibling of `Stat`.
+ */
+export function StatCell({
+  label,
+  value,
+  className,
+}: {
+  label: string
+  value: React.ReactNode
+  className?: string
+}) {
+  return (
+    <div className="min-w-0 px-3 py-3 sm:px-4">
+      <dt className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </dt>
+      <dd className={cn('mt-0.5 truncate font-mono text-base font-semibold tabular-nums sm:text-xl', className)}>
+        {value}
+      </dd>
+    </div>
+  )
+}

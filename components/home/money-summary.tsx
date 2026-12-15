@@ -1,4 +1,4 @@
-import { Caption, Cell, LEDGER_CAPTION_STRIP } from '@/components/ledger'
+import { Caption, Cell, LEDGER_CAPTION_STRIP, StatCell } from '@/components/ledger'
 import { formatMoney } from '@/lib/expense-data'
 import type { CurrencyTotals } from '@/lib/home-money'
 import { cn } from '@/lib/utils'
@@ -55,9 +55,9 @@ export function MoneySummary({
 
       {single ? (
         <dl className="grid grid-cols-3 divide-x divide-border border-t border-border">
-          <MoneyStat label="You're owed" value={formatMoney(only.owed, only.currencyCode)} className="text-primary" />
-          <MoneyStat label="You owe" value={formatMoney(only.owe, only.currencyCode)} className="text-destructive" />
-          <MoneyStat label="Net balance" value={signed(only.net, only.currencyCode)} className={tone(only.net)} />
+          <StatCell label="You're owed" value={formatMoney(only.owed, only.currencyCode)} className="text-primary" />
+          <StatCell label="You owe" value={formatMoney(only.owe, only.currencyCode)} className="text-destructive" />
+          <StatCell label="Net balance" value={signed(only.net, only.currencyCode)} className={tone(only.net)} />
         </dl>
       ) : (
         <div role="table" aria-label="Balances by currency" className="border-t border-border">
@@ -88,19 +88,5 @@ export function MoneySummary({
         </div>
       )}
     </section>
-  )
-}
-
-/** One figure in the summary's stat strip: mono value over a caption, like `Stat`. */
-function MoneyStat({ label, value, className }: { label: string; value: string; className?: string }) {
-  return (
-    <div className="min-w-0 px-3 py-3 sm:px-4">
-      <dt className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </dt>
-      <dd className={cn('mt-0.5 truncate font-mono text-base font-semibold tabular-nums sm:text-xl', className)}>
-        {value}
-      </dd>
-    </div>
   )
 }

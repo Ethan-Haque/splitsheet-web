@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react'
 import type { Category, DirectCharge, Expense, Person } from '@/lib/expense-data'
-import { COVER_GRADIENTS, type Trip, type TripSummary } from '@/lib/trips-data'
+import { nextCover, type Trip, type TripSummary } from '@/lib/trips-data'
 import type { ServerEvent } from '@/lib/realtime-events'
 import {
   api,
@@ -70,6 +70,8 @@ export type NewTripInput = {
   memberUserIds?: string[]
   /** Companions without accounts, added by name. */
   ghostMembers?: { name: string }[]
+  /** One of COVER_GRADIENTS; defaults to the next in rotation. */
+  cover?: string
 }
 
 /** Request bodies for creates: the client-generated id stays behind. */
@@ -290,7 +292,11 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       }
       const current = openTripRef.current
       if (current && current.id === tripId) {
-        // Seeded by createTrip/joinTripByCode — render immediately.
+        // Seeded by createTrip/joinTripByCode — render immediately. Set the
+        // state too: the ref only catches up after a render, so a remount
+        // straight after an unmount (StrictMode's mount-unmount-mount, in dev)
+        // finds the seed here while the state has already been cleared.
+        setOpenTripRaw(current)
         setOpenTripStatus('ready')
         return
       }
@@ -562,7 +568,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
           // Trips starting today or earlier are already underway; "settled"
           // stays a manual choice in trip settings.
           status: (input.startDate ?? today) > today ? 'upcoming' : 'active',
-          cover: COVER_GRADIENTS[(summaries?.length ?? 0) % COVER_GRADIENTS.length],
+          cover: input.cover ?? nextCover(summaries?.length ?? 0),
         })
         mutationEpoch.current++
         summariesStale.current = true

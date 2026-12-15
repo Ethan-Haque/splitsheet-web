@@ -40,7 +40,12 @@ function preempt() {
  * (history traversal); passing it lets a navigation that goes nowhere skip the
  * transition rather than sit under a frozen capture until the timeout.
  */
-export function withViewTransition(url: string | null, navigate: () => void): void {
+export function withViewTransition(
+  url: string | null,
+  navigate: () => void,
+  /** Sets `data-vt-kind` for the transition's lifetime, for CSS to time it by. */
+  kind?: string,
+): void {
   if (
     typeof document === 'undefined' ||
     !document.startViewTransition ||
@@ -58,6 +63,7 @@ export function withViewTransition(url: string | null, navigate: () => void): vo
   // whether it matches during the old capture rests on spec detail; an
   // attribute we set ourselves is true by construction.
   document.documentElement.setAttribute('data-view-transition', '')
+  setKind(kind)
   const transition = document.startViewTransition(
     () =>
       new Promise<void>((resolve) => {
@@ -76,6 +82,60 @@ export function withViewTransition(url: string | null, navigate: () => void): vo
     if (active !== transition) return
     active = null
     document.documentElement.removeAttribute('data-view-transition')
+    setKind(undefined)
+  }
+  transition.finished.then(clear, clear)
+}
+
+function setKind(kind: string | undefined) {
+  if (kind) document.documentElement.setAttribute('data-vt-kind', kind)
+  else document.documentElement.removeAttribute('data-vt-kind')
+}
+
+function canTransition(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    !!document.startViewTransition &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+/**
+ * A View Transition around a synchronous DOM change (wrap React updates in
+ * flushSync), for in-page morphs such as a button growing into a dialog.
+ * `before` runs ahead of the old capture (name the element to morph from) and
+ * `after` once the animation is over (take that name off again). Without View
+ * Transitions, or under reduced motion, all three simply run in order.
+ */
+export function withSyncViewTransition({
+  before,
+  update,
+  after,
+  kind,
+}: {
+  before?: () => void
+  update: () => void
+  after?: () => void
+  kind?: string
+}): void {
+  if (!canTransition()) {
+    before?.()
+    update()
+    after?.()
+    return
+  }
+  preempt()
+  before?.()
+  document.documentElement.setAttribute('data-view-transition', '')
+  setKind(kind)
+  const transition = document.startViewTransition(update)
+  active = transition
+  const clear = () => {
+    after?.()
+    if (active !== transition) return
+    active = null
+    document.documentElement.removeAttribute('data-view-transition')
+    setKind(undefined)
   }
   transition.finished.then(clear, clear)
 }

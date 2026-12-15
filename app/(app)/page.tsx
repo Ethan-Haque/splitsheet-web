@@ -20,7 +20,7 @@ export default function DashboardPage() {
     <TripsGate>
       <Dashboard
         onOpenTrip={(tripId) => router.push(tripPath(tripId))}
-        onCreateTrip={() => router.push('/trips/new')}
+        onTripCreated={(tripId) => router.replace(tripPath(tripId))}
       />
     </TripsGate>
   )
