@@ -17,6 +17,22 @@ import { settleViewTransition, withViewTransition } from '@/lib/view-transition'
  */
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
+/*
+ * Sheet tabs and views only change the query string of a page that is already
+ * on screen, so they go through the native history API rather than the router.
+ * Next keeps useSearchParams in step with pushState/replaceState, and skips the
+ * server round trip a router navigation makes for the new URL's payload. That
+ * round trip was a serverless function call per tab switch, and offline it
+ * failed into a full page load that dropped whatever was open.
+ */
+function replaceUrl(url: string) {
+  window.history.replaceState(null, '', url)
+}
+
+function pushUrl(url: string) {
+  window.history.pushState(null, '', url)
+}
+
 /** Binds a trip route (/trips/[tripId]?sheet=<memberId>&view=<view>) to the workspace. */
 export function TripScreen({ tripId }: { tripId: string }) {
   const router = useRouter()
@@ -70,24 +86,22 @@ export function TripScreen({ tripId }: { tripId: string }) {
   const activeView = parseViewParam(viewParam)
 
   function selectSheet(personId: string | null) {
-    // Already there: navigating anyway costs a server round trip, and offline
-    // a failed one turns into a full page load that drops whatever was open.
     if (personId === activePersonId && !activeView) return
-    // replace() keeps high-frequency tab switches out of history: the URL
+    // replaceState keeps high-frequency tab switches out of history: the URL
     // always names the open sheet, and Back returns to the dashboard. Picking
     // a tab also closes whatever view was layered over it.
     const url = tripPath(tripId, personId)
-    withViewTransition(url, () => router.replace(url, { scroll: false }))
+    withViewTransition(url, () => replaceUrl(url))
   }
 
   function openView(view: TripView) {
     const url = tripPath(tripId, sheetParam, view)
     if (activeView) {
       // Swapping between views reuses the entry instead of stacking them.
-      withViewTransition(url, () => router.replace(url, { scroll: false }))
+      withViewTransition(url, () => replaceUrl(url))
     } else {
       pushedViewRef.current = true
-      withViewTransition(url, () => router.push(url, { scroll: false }))
+      withViewTransition(url, () => pushUrl(url))
     }
   }
 
@@ -99,7 +113,7 @@ export function TripScreen({ tripId }: { tripId: string }) {
       // Deep-linked straight into the view: strip the param rather than
       // popping, which would leave the app entirely.
       const url = tripPath(tripId, sheetParam)
-      withViewTransition(url, () => router.replace(url, { scroll: false }))
+      withViewTransition(url, () => replaceUrl(url))
     }
   }
 

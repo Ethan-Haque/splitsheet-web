@@ -1,19 +1,13 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import {
   computeBalances,
   computeSettlements,
   type Transfer,
 } from '@/lib/expense-data'
-import {
-  detectMapping,
-  parseCsv,
-  parseWithMapping,
-  suggestMapping,
-  type ColumnMapping,
-  type StatementParseResult,
-} from '@/lib/csv-import'
+import type { ColumnMapping, StatementParseResult } from '@/lib/csv-import'
 import { useCurrentUser } from '@/lib/auth-store'
 import { useTripPresence } from '@/lib/realtime-store'
 import { useTrip } from '@/lib/trips-store'
@@ -24,28 +18,59 @@ import { can, roleOf } from '@/lib/permissions'
 import { TripRoleProvider } from '@/lib/trip-role'
 import { type TripView } from '@/lib/routes'
 import { defaultCustomPayment, type Trip } from '@/lib/trips-data'
-import {
-  SettleUpDialog,
-  type SettleDialogState,
-  type SettlementValues,
-} from '@/components/settle-up-dialog'
+import type { SettleDialogState, SettlementValues } from '@/components/settle-up-dialog'
 import type { PaymentActions } from '@/components/payment-row'
 import { SpreadsheetToolbar } from '@/components/spreadsheet-toolbar'
 import { OfflineBanner } from '@/components/offline-banner'
 import { SheetTabs } from '@/components/sheet-tabs'
 import { OverviewSheet } from '@/components/overview-sheet'
-import { PeopleSheet } from '@/components/people-sheet'
 import { PersonSheet } from '@/components/person-sheet'
-import { ImportMappingSheet } from '@/components/import-mapping-sheet'
-import { ImportReviewSheet } from '@/components/import-review-sheet'
-import { TripSettingsSheet } from '@/components/trip-settings-sheet'
 import { HistoryPanel, HistorySheet } from '@/components/history-sheet'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { useErrorToast } from '@/components/ui/toast'
 
+/**
+ * Code for screens most visits never open, split out of the trip page's
+ * bundle. One table so the dynamic components below and the idle warm-up in
+ * ExpenseSplitter load the very same chunks.
+ */
+const lazy = {
+  csv: () => import('@/lib/csv-import'),
+  importMapping: () => import('@/components/import-mapping-sheet'),
+  importReview: () => import('@/components/import-review-sheet'),
+  settings: () => import('@/components/trip-settings-sheet'),
+  people: () => import('@/components/people-sheet'),
+  settleUp: () => import('@/components/settle-up-dialog'),
+}
+
+const ImportMappingSheet = dynamic(() => lazy.importMapping().then((m) => m.ImportMappingSheet))
+const ImportReviewSheet = dynamic(() => lazy.importReview().then((m) => m.ImportReviewSheet))
+const TripSettingsSheet = dynamic(() => lazy.settings().then((m) => m.TripSettingsSheet))
+const PeopleSheet = dynamic(() => lazy.people().then((m) => m.PeopleSheet))
+const SettleUpDialog = dynamic(() => lazy.settleUp().then((m) => m.SettleUpDialog))
+
+/**
+ * Fetches every lazy chunk once the trip is on screen and the browser is idle.
+ * The service worker caches /_next/static files only when they are fetched, so
+ * without this a screen first opened offline would have no code to run.
+ */
+function useWarmLazyChunks() {
+  useEffect(() => {
+    const warm = () => {
+      for (const load of Object.values(lazy)) load().catch(() => {})
+    }
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(warm, { timeout: 5000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = setTimeout(warm, 2000)
+    return () => clearTimeout(id)
+  }, [])
+}
+
 /** The CSV import flow: an optional column-mapping step, then review. */
 type ImportState =
-  | { stage: 'mapping'; header: string[]; records: string[][] }
+  | { stage: 'mapping'; header: string[]; records: string[][]; initial: ColumnMapping }
   | { stage: 'review'; result: StatementParseResult }
 
 export function ExpenseSplitter({
@@ -68,6 +93,7 @@ export function ExpenseSplitter({
   onBack?: () => void
 }) {
   const user = useCurrentUser()
+  useWarmLazyChunks()
   const actions = useTrip(trip.id)
   const confirm = useConfirm()
   const toastError = useErrorToast()
@@ -138,7 +164,9 @@ export function ExpenseSplitter({
   }
 
   async function handleImportFile(file: File) {
-    const records = parseCsv(await file.text())
+    const [text, { detectMapping, parseCsv, parseWithMapping, suggestMapping }] =
+      await Promise.all([file.text(), lazy.csv()])
+    const records = parseCsv(text)
     if (records.length === 0) {
       setImportState({
         stage: 'review',
@@ -150,7 +178,7 @@ export function ExpenseSplitter({
       setImportState(
         detected
           ? { stage: 'review', result: parseWithMapping(rows, detected) }
-          : { stage: 'mapping', header, records: rows },
+          : { stage: 'mapping', header, records: rows, initial: suggestMapping(header, rows) },
       )
     }
     onSelectSheet(null) // also clears an open view, which the import replaces
@@ -260,13 +288,15 @@ export function ExpenseSplitter({
                     data={trip}
                     header={importState.header}
                     records={importState.records}
-                    initial={suggestMapping(importState.header, importState.records)}
-                    onContinue={(mapping: ColumnMapping) =>
+                    initial={importState.initial}
+                    onContinue={async (mapping: ColumnMapping) => {
+                      // Already loaded by handleImportFile: resolves at once.
+                      const { parseWithMapping } = await lazy.csv()
                       setImportState({
                         stage: 'review',
                         result: parseWithMapping(importState.records, mapping),
                       })
-                    }
+                    }}
                     onCancel={() => setImportState(null)}
                   />
                 ) : importState?.stage === 'review' ? (

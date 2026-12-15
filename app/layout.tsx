@@ -45,6 +45,12 @@ const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify
   THEME_STORAGE_KEY,
 )});var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`
 
+// Every screen's first request goes to the API, on its own origin. Opening the
+// connection (DNS, TCP, TLS) while the JS downloads takes that off the first
+// fetch. use-credentials matches how lib/api.ts fetches (credentials:
+// 'include'); a preconnect in the other mode would not be reused.
+const API_ORIGIN = process.env.NEXT_PUBLIC_API_URL
+
 export default function RootLayout({
   children,
 }: {
@@ -58,6 +64,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {API_ORIGIN && <link rel="preconnect" href={API_ORIGIN} crossOrigin="use-credentials" />}
+      </head>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <Providers>{children}</Providers>

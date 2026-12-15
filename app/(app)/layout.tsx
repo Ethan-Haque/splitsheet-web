@@ -3,12 +3,11 @@
 import { AuthScreen } from '@/components/auth-screen'
 import { CenteredNote } from '@/components/centered-note'
 import { LegacyImportPrompt } from '@/components/legacy-import-prompt'
-import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth-store'
 import { CommentsProvider } from '@/lib/comments-store'
 import { FriendsProvider } from '@/lib/friends-store'
 import { RealtimeProvider } from '@/lib/realtime-store'
-import { TripsProvider, useTrips } from '@/lib/trips-store'
+import { TripsProvider } from '@/lib/trips-store'
 
 /**
  * Auth gate for the signed-in app. Renders in place of the children, so a
@@ -40,34 +39,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <CommentsProvider>
         <RealtimeProvider>
           <FriendsProvider>
-            <TripsGate>{children}</TripsGate>
+            {children}
             <LegacyImportPrompt />
           </FriendsProvider>
         </RealtimeProvider>
       </CommentsProvider>
     </TripsProvider>
   )
-}
-
-/** Holds routes back until the first summaries fetch resolves (or fails). */
-function TripsGate({ children }: { children: React.ReactNode }) {
-  const { summariesLoaded, loadError, reloadTrips } = useTrips()
-
-  if (loadError) {
-    return (
-      <CenteredNote>
-        <span>{loadError}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => reloadTrips().catch(() => {})}
-        >
-          Retry
-        </Button>
-      </CenteredNote>
-    )
-  }
-  if (!summariesLoaded) return <CenteredNote>Loading your trips…</CenteredNote>
-
-  return <>{children}</>
 }

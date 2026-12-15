@@ -1,10 +1,22 @@
+'use client'
+
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { ResetPassword } from '@/components/password-reset'
 
-export default async function ResetPasswordPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ token?: string }>
-}) {
-  const { token } = await searchParams
-  return <ResetPassword token={token ?? null} />
+/**
+ * Reads the token on the client, so the page prerenders as a static file
+ * instead of running a server function on every visit.
+ */
+export default function ResetPasswordPage() {
+  return (
+    <Suspense>
+      <ResetPasswordFromLink />
+    </Suspense>
+  )
+}
+
+function ResetPasswordFromLink() {
+  const params = useSearchParams()
+  return <ResetPassword token={params.get('token')} />
 }

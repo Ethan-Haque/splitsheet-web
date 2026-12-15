@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Dashboard } from '@/components/dashboard'
+import { TripsGate } from '@/components/trips-gate'
 import { tripPath } from '@/lib/routes'
 
 export default function DashboardPage() {
@@ -16,9 +17,11 @@ export default function DashboardPage() {
   }, [router])
 
   return (
-    <Dashboard
-      onOpenTrip={(tripId) => router.push(tripPath(tripId))}
-      onCreateTrip={() => router.push('/trips/new')}
-    />
+    <TripsGate>
+      <Dashboard
+        onOpenTrip={(tripId) => router.push(tripPath(tripId))}
+        onCreateTrip={() => router.push('/trips/new')}
+      />
+    </TripsGate>
   )
 }
