@@ -21,7 +21,8 @@ export type BudgetStatus = {
   over: boolean
 }
 
-function budgetStatus(spent: number, budget: number): BudgetStatus {
+/** Spend vs. a cap, from plain totals (e.g. a dashboard summary). */
+export function budgetStatus(spent: number, budget: number): BudgetStatus {
   const s = round2(spent)
   const b = round2(budget)
   return {

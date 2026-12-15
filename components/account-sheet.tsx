@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { LogOut } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { useAuth, useCurrentUser } from '@/lib/auth-store'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ const PAY_INFO_MAX = 200
 export function AccountSheet({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const user = useCurrentUser()
-  const { updatePayInfo } = useAuth()
+  const { updatePayInfo, logout } = useAuth()
   const toast = useToast()
   const [payInfo, setPayInfo] = useState(user.payInfo ?? '')
   const [loaded, setLoaded] = useState(user.payInfo !== undefined)
@@ -89,6 +90,17 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <div className="flex justify-end gap-2">
+          {/* The dashboard header drops its sign-out icon below sm; this is its home there. */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="mr-auto gap-1.5 text-muted-foreground sm:hidden"
+            onClick={() => logout().catch(() => {})}
+          >
+            <LogOut className="size-3.5" aria-hidden />
+            Sign out
+          </Button>
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>

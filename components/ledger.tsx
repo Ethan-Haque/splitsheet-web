@@ -80,6 +80,13 @@ export function LedgerCard({
   )
 }
 
+/**
+ * The look of a caption strip, shared with the dashboard's tables, which sit
+ * outside a sheet and so render a plain (non-sticky) strip with these classes.
+ */
+export const LEDGER_CAPTION_STRIP =
+  'flex items-center gap-3 rounded-t-lg border-b border-border bg-muted/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:px-4'
+
 /** Column captions; hidden below sm where rows stack into two lines. */
 export function LedgerHeaderRow({ children }: { children: React.ReactNode }) {
   const { stuck, setStuck } = useSheetChrome()
@@ -107,7 +114,8 @@ export function LedgerHeaderRow({ children }: { children: React.ReactNode }) {
           // backdrop-filter cannot animate up from none, and while attached it sits
           // on the opaque card with nothing to sample, so it costs nothing there.
           className={cn(
-            'flex items-center gap-3 rounded-t-lg border-b border-border bg-muted/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur-sm sm:px-4',
+            LEDGER_CAPTION_STRIP,
+            'backdrop-blur-sm',
             'transition-[background-color,border-color,box-shadow] duration-200 motion-reduce:transition-none',
             'data-stuck:border-border/80 data-stuck:bg-card/85 data-stuck:shadow-md',
           )}

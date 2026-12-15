@@ -48,6 +48,9 @@ export type TripSummary = {
   myMemberId: string | null
   /** The caller's net balance (positive = they are owed). */
   myBalance: number
+  /** Every member's net balance by member id, for the dashboard's settle-up
+      plan. Absent from older APIs and from summaries cached offline before it. */
+  balances?: Record<string, number>
 }
 
 /** Currencies a trip can use. Kept in sync with the backend's CURRENCY_SYMBOLS. */
