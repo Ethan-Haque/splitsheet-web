@@ -132,15 +132,7 @@ export function HistoryPanel({
       </div>
       <ol className="mt-4 overflow-hidden rounded-lg border border-border bg-card transition-shadow duration-200 group-data-compact/panel:shadow-md motion-reduce:transition-none">
         {items === null ? (
-          [0, 1, 2].map((i) => (
-            <li
-              key={i}
-              className="flex items-center gap-3 border-b border-border px-3 py-3 last:border-b-0"
-            >
-              <Skeleton className="size-6 rounded-full" />
-              <Skeleton className="h-4 flex-1" />
-            </li>
-          ))
+          Array.from({ length: expectedPanelRows(data) }, (_, i) => <ActivityRowSkeleton key={i} />)
         ) : items.length === 0 ? (
           <li className="px-3 py-3 text-sm text-muted-foreground">No changes yet.</li>
         ) : (
@@ -157,6 +149,32 @@ export function HistoryPanel({
         )}
       </ol>
     </aside>
+  )
+}
+
+/** Rows the panel will likely show: every live row was added once, plus the
+    trip's creation. Imports fold many rows into one entry, so this can run
+    high, but most trips fill the panel either way. */
+function expectedPanelRows(trip: Trip): number {
+  const rows = trip.expenses.length + trip.charges.length + trip.settlements.length
+  return Math.min(PANEL_ITEMS, 1 + rows)
+}
+
+/** Placeholder with ActivityRow's exact box: a small avatar beside a line of
+    text and a timestamp, so the card keeps its height when entries land. */
+function ActivityRowSkeleton() {
+  return (
+    <li className="flex items-start gap-3 border-b border-border px-3 py-3 last:border-b-0">
+      <Skeleton className="size-5 shrink-0 rounded-full" />
+      <div className="min-w-0 flex-1">
+        <div className="flex h-[1lh] items-center text-sm leading-snug">
+          <Skeleton className="h-3 w-3/4" />
+        </div>
+        <div className="mt-0.5 flex h-[1lh] items-center text-xs">
+          <Skeleton className="h-2.5 w-16" />
+        </div>
+      </div>
+    </li>
   )
 }
 
