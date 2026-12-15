@@ -123,6 +123,17 @@ export function ExpenseRow({
     drafts.amount !== undefined
       ? draftMoney(drafts.amount, data.currencyCode)
       : formatMoney(e.amount, data.currencyCode)
+  // A foreign-currency expense shows what was actually paid under the converted amount.
+  const originalNote =
+    e.original && drafts.amount === undefined ? (
+      <span
+        className="block text-[10px] leading-tight text-muted-foreground"
+        title={`${formatMoney(e.original.amount, e.original.currency)} at 1 ${e.original.currency} = ${e.original.rate} ${data.currencyCode}`}
+      >
+        <span className="sr-only">paid as </span>
+        {formatMoney(e.original.amount, e.original.currency)}
+      </span>
+    ) : null
   const participantNames = e.participants
     .map((id) => personById(data, id)?.name)
     .filter(Boolean)
@@ -206,8 +217,9 @@ export function ExpenseRow({
           {itemsToggle}
           {commentToggle}
           {editorPerson && <EditingChip person={editorPerson} />}
-          <span className="font-mono tabular-nums text-foreground">
+          <span className="text-right font-mono tabular-nums text-foreground">
             {amountText}
+            {originalNote}
           </span>
           {canEdit && (
             <>
@@ -266,6 +278,7 @@ export function ExpenseRow({
         </Cell>
         <Cell className={cn(COL.money, 'font-mono tabular-nums text-foreground')}>
           {amountText}
+          {originalNote}
         </Cell>
         <Cell className={cn(COL.actions, 'flex items-center justify-end gap-1')}>
           {canEdit && (

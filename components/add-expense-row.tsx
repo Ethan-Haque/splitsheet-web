@@ -17,6 +17,7 @@ import {
 } from '@/lib/expense-data'
 import { api, assetUrl } from '@/lib/api'
 import { itemizeToExact } from '@/lib/itemize'
+import { CURRENCIES, convert, convertSplits, fetchRate, roundRate, unconvertSplits } from '@/lib/currency'
 import { MoneyInput, submitKeys } from '@/components/money-input'
 import { CHART_BG, PersonAvatar } from '@/components/person-avatar'
 import { useErrorToast } from '@/components/ui/toast'
@@ -168,7 +169,17 @@ export function ExpenseFormRow({
     initial?.category ?? DEFAULT_CATEGORY,
   )
   const [paidBy, setPaidBy] = useState(initial?.paidBy ?? data.people[0]?.id ?? '')
-  const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
+  // Typed in the currency it was paid in; converted to the trip currency on save.
+  const [amount, setAmount] = useState(
+    initial ? String(initial.original?.amount ?? initial.amount) : '',
+  )
+  const [currency, setCurrency] = useState(initial?.original?.currency ?? data.currencyCode)
+  const [rate, setRate] = useState(initial?.original ? String(initial.original.rate) : '')
+  /** Where the rate came from: fetched for the expense date, typed, or a failed fetch. */
+  const [rateSource, setRateSource] = useState<'fetched' | 'typed' | 'loading' | 'failed'>(
+    'typed',
+  )
+  const rateRequest = useRef(0)
   const [participants, setParticipants] = useState<string[]>(
     initial?.participants ?? data.people.map((p) => p.id),
   )
@@ -183,13 +194,15 @@ export function ExpenseFormRow({
   )
   const [tax, setTax] = useState(initial?.items?.tax ? initial.items.tax.toFixed(2) : '')
   const [tip, setTip] = useState(initial?.items?.tip ? initial.items.tip.toFixed(2) : '')
-  const [splitValues, setSplitValues] = useState<Record<string, string>>(() =>
-    initial?.splits
-      ? Object.fromEntries(
-          Object.entries(initial.splits).map(([id, v]) => [id, String(v)]),
-        )
-      : {},
-  )
+  const [splitValues, setSplitValues] = useState<Record<string, string>>(() => {
+    if (!initial?.splits) return {}
+    // Exact amounts are stored in the trip currency; edit them as paid.
+    const splits =
+      initial.splitMode === 'exact' && initial.original
+        ? unconvertSplits(initial.splits, initial.original.amount)
+        : initial.splits
+    return Object.fromEntries(Object.entries(splits).map(([id, v]) => [id, String(v)]))
+  })
   const [receiptUrl, setReceiptUrl] = useState<string | null>(initial?.receiptUrl ?? null)
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -232,12 +245,50 @@ export function ExpenseFormRow({
       ? { ok: true, splitMode: 'exact', splits: itemized.splits }
       : itemized
     : buildSplit(splitUi, participants, splitValues, amountNum)
+
+  const foreign = currency !== data.currencyCode
+  const rateNum = roundRate(Number.parseFloat(rate))
+  const rateOk = !foreign || (Number.isFinite(rateNum) && rateNum > 0)
+  /** The amount in the trip currency: what balances use. */
+  const tripAmount = foreign && rateOk ? convert(amountNum, rateNum) : round2(amountNum)
+
   const valid =
     description.trim().length > 0 &&
     !Number.isNaN(amountNum) &&
     amountNum > 0 &&
+    tripAmount > 0 &&
+    rateOk &&
     effectiveParticipants.length > 0 &&
     split.ok
+
+  async function refreshRate(code: string, onDate: string) {
+    if (code === data.currencyCode) return
+    const request = ++rateRequest.current
+    setRateSource('loading')
+    const fetched = await fetchRate(code, data.currencyCode, onDate)
+    if (request !== rateRequest.current) return // superseded by a newer pick or a typed rate
+    if (fetched === null) {
+      setRateSource('failed')
+      return
+    }
+    setRate(String(roundRate(fetched)))
+    setRateSource('fetched')
+  }
+  function changeCurrency(code: string) {
+    setCurrency(code)
+    setRate('')
+    if (code === data.currencyCode) {
+      rateRequest.current++
+      setRateSource('typed')
+      return
+    }
+    void refreshRate(code, date)
+  }
+  function changeRate(v: string) {
+    rateRequest.current++
+    setRate(v)
+    setRateSource('typed')
+  }
 
   function toggle(id: string) {
     setParticipants((prev) =>
@@ -296,13 +347,18 @@ export function ExpenseFormRow({
       description: description.trim(),
       category,
       paidBy,
-      amount: round2(amountNum),
+      amount: tripAmount,
       participants: effectiveParticipants,
       splitMode: split.splitMode,
-      splits: split.splits,
+      // Exact amounts were typed as paid; store them in the trip currency,
+      // rescaled so they still add up to the converted total.
+      splits:
+        foreign && split.splitMode === 'exact' && split.splits
+          ? convertSplits(split.splits, tripAmount)
+          : split.splits,
       receiptUrl,
       items: itemized?.ok ? itemsDraft : null,
-      original: null,
+      original: foreign ? { amount: round2(amountNum), currency, rate: rateNum } : null,
     }
     closeThen(() => onSave(expense))
   }
@@ -310,6 +366,8 @@ export function ExpenseFormRow({
   // Field setters shared by the desktop and stacked layouts.
   function changeDate(v: string) {
     setDate(v)
+    // A fetched rate follows the date; a typed one is the user's call.
+    if (foreign && rateSource !== 'typed') void refreshRate(currency, v)
     reportDraft('date', v)
   }
   function changeDescription(v: string) {
@@ -476,7 +534,7 @@ export function ExpenseFormRow({
         <span className={COL.money}>
           <MoneyInput
             variant="cell"
-            currency={data.currency}
+            currency={foreign ? currency : data.currency}
             value={amountShown}
             readOnly={!!itemized}
             title={amountTitle}
@@ -507,7 +565,7 @@ export function ExpenseFormRow({
           <span className="w-20 shrink-0">
             <MoneyInput
               variant="cell"
-              currency={data.currency}
+              currency={foreign ? currency : data.currency}
               value={amountShown}
               readOnly={!!itemized}
               title={amountTitle}
@@ -639,14 +697,14 @@ export function ExpenseFormRow({
                   {effectiveParticipants
                     .map(
                       (id) =>
-                        `${data.people.find((p) => p.id === id)?.name ?? '?'} ${formatMoney(itemized.splits[id], data.currencyCode)}`,
+                        `${data.people.find((p) => p.id === id)?.name ?? '?'} ${formatMoney(itemized.splits[id], currency)}`,
                     )
                     .join(' · ')}
                 </span>
               )}
               {splitUi === 'exact' && split.ok && !Number.isNaN(amountNum) && (
                 <span className="text-xs text-muted-foreground">
-                  adds up to {formatMoney(amountNum, data.currencyCode)}
+                  adds up to {formatMoney(amountNum, currency)}
                 </span>
               )}
             </div>
@@ -740,6 +798,65 @@ export function ExpenseFormRow({
                 </div>
               </div>
             )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                Paid in
+              </span>
+              <select
+                aria-label="Currency"
+                value={currency}
+                onChange={(e) => changeCurrency(e.target.value)}
+                className="rounded-sm border border-input bg-card px-1.5 py-1 text-xs outline-none focus:ring-2 focus:ring-ring"
+              >
+                {[data.currencyCode, ...CURRENCIES.filter((c) => c !== data.currencyCode)].map(
+                  (c) => (
+                    <option key={c} value={c}>
+                      {c === data.currencyCode ? `${c} (trip)` : c}
+                    </option>
+                  ),
+                )}
+              </select>
+              {foreign && (
+                <>
+                  <label className="inline-flex items-center gap-1 rounded-sm border border-input bg-card px-1.5 py-1 text-xs">
+                    <span className="text-muted-foreground">1 {currency} =</span>
+                    <input
+                      inputMode="decimal"
+                      aria-label="Exchange rate"
+                      placeholder={rateSource === 'loading' ? '…' : 'rate'}
+                      value={rate}
+                      onChange={(e) => changeRate(e.target.value)}
+                      onKeyDown={submitKeys(submit, cancel)}
+                      className="w-20 bg-transparent text-right font-mono tabular-nums text-foreground outline-none"
+                    />
+                    <span className="text-muted-foreground">{data.currencyCode}</span>
+                  </label>
+                  {rateOk && !Number.isNaN(amountNum) && amountNum > 0 && (
+                    <span className="text-xs text-foreground">
+                      ≈ {formatMoney(tripAmount, data.currencyCode)}
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      'text-xs',
+                      rateSource === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+                    )}
+                    role={rateSource === 'failed' ? 'alert' : undefined}
+                  >
+                    {rateSource === 'loading'
+                      ? 'Looking up the rate…'
+                      : rateSource === 'fetched'
+                        ? `ECB rate for ${formatDate(date)}`
+                        : rateSource === 'failed'
+                          ? 'Couldn’t look up a rate. Enter the one you paid at.'
+                          : !rateOk
+                            ? 'Enter the rate you paid at'
+                            : null}
+                  </span>
+                </>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="w-20 shrink-0 text-xs text-muted-foreground">

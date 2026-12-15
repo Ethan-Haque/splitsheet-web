@@ -42,15 +42,27 @@ describe('buildLedgerCsv', () => {
     const csv = buildLedgerCsv(data)
     const lines = csv.split('\r\n')
     expect(lines[0]).toBe(
-      'Date,Description,Category,Paid by,Amount,Currency,Split mode,Ana share,Ben share',
+      'Date,Description,Category,Paid by,Amount,Currency,Split mode,Paid amount,Paid currency,Rate,Ana share,Ben share',
     )
     expect(lines[1]).toBe(
-      '2026-07-01,"Sushi, drinks\nand dessert",Food,Ana,90.00,JPY,equal,45.00,45.00',
+      '2026-07-01,"Sushi, drinks\nand dessert",Food,Ana,90.00,JPY,equal,,,,45.00,45.00',
     )
     expect(csv).toContain('Charges')
     expect(csv).toContain('Ben,Ana,"Taxi ""IOU""",10.00,JPY')
     expect(csv).toContain('Payments')
     expect(csv).toContain('2026-07-02,Ben,Ana,cash,20.00,JPY')
+  })
+
+  it('adds the paid amount, currency and rate of a foreign-currency expense', () => {
+    const converted: TripData = {
+      ...data,
+      expenses: [
+        { ...data.expenses[0]!, amount: 9000, original: { amount: 60, currency: 'USD', rate: 150 } },
+      ],
+    }
+    expect(buildLedgerCsv(converted).split('\r\n')[1]).toContain(
+      'Food,Ana,9000.00,JPY,equal,60.00,USD,150,4500.00,4500.00',
+    )
   })
 
   it('names removed members gracefully', () => {

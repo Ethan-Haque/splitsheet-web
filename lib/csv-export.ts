@@ -43,6 +43,9 @@ export function buildLedgerCsv(data: TripData): string {
       'Amount',
       'Currency',
       'Split mode',
+      'Paid amount',
+      'Paid currency',
+      'Rate',
       ...memberCols,
     ]),
   )
@@ -56,6 +59,10 @@ export function buildLedgerCsv(data: TripData): string {
         money(e.amount),
         data.currencyCode,
         e.splitMode,
+        // What was paid, when it was a foreign currency; blank otherwise.
+        e.original ? money(e.original.amount) : '',
+        e.original?.currency ?? '',
+        e.original?.rate ?? '',
         ...data.people.map((p) => money(shareOf(e, p.id))),
       ]),
     )
