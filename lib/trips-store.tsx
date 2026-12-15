@@ -55,7 +55,19 @@ export type NewTripInput = {
 function expenseBody(e: Expense): NewExpense {
   const { date, description, category, paidBy, amount, participants, splitMode, splits, receiptUrl } =
     e
-  return { date, description, category, paidBy, amount, participants, splitMode, splits, receiptUrl }
+  return {
+    date,
+    description,
+    category,
+    paidBy,
+    amount,
+    participants,
+    splitMode,
+    splits,
+    receiptUrl,
+    items: e.items ?? null,
+    original: e.original ?? null,
+  }
 }
 
 function chargeBody(c: DirectCharge): NewCharge {

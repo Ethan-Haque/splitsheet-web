@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Check, Paperclip, X } from 'lucide-react'
+import { Check, Paperclip, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   CATEGORIES,
@@ -11,10 +11,12 @@ import {
   uid,
   type Category,
   type Expense,
+  type ExpenseItems,
   type SplitMode,
   type TripData,
 } from '@/lib/expense-data'
 import { api, assetUrl } from '@/lib/api'
+import { itemizeToExact } from '@/lib/itemize'
 import { MoneyInput, submitKeys } from '@/components/money-input'
 import { CHART_BG, PersonAvatar } from '@/components/person-avatar'
 import { useErrorToast } from '@/components/ui/toast'
@@ -33,14 +35,31 @@ const CELL_INPUT =
 /** Keep in sync with the `duration-200` on the extras panel. */
 const PANEL_ANIMATION_MS = 200
 
-/** UI split modes; percent is stored as `shares` with weights of percent × 100. */
-type UiSplitMode = 'equal' | 'shares' | 'percent' | 'exact'
+/**
+ * UI split modes. Percent is stored as `shares` with weights of percent × 100;
+ * items is stored as `exact`, with the bill kept beside it in `items`.
+ */
+type UiSplitMode = 'equal' | 'shares' | 'percent' | 'exact' | 'items'
+
+/** One editable bill line; amounts stay strings while typed. */
+type ItemLine = { key: number; name: string; amount: string; people: string[] }
+
+let nextLineKey = 1
+function newLine(fields: Partial<Omit<ItemLine, 'key'>> = {}): ItemLine {
+  return { key: nextLineKey++, name: '', amount: '', people: [], ...fields }
+}
+
+/** A typed money string as a number; blank counts as zero (tax and tip are optional). */
+function parseOptional(v: string): number {
+  return v.trim() === '' ? 0 : Number.parseFloat(v)
+}
 
 const SPLIT_MODE_OPTIONS: { value: UiSplitMode; label: string; hint: string }[] = [
   { value: 'equal', label: 'Equal', hint: 'Everyone pays the same' },
   { value: 'shares', label: 'Shares', hint: 'Weight by whole shares (e.g. 2 : 1)' },
   { value: 'percent', label: '%', hint: 'Percentages that sum to 100' },
   { value: 'exact', label: 'Exact', hint: 'Type each person’s amount' },
+  { value: 'items', label: 'Items', hint: 'Give each line of the bill to the people who had it' },
 ]
 
 type SplitResult =
@@ -154,8 +173,16 @@ export function ExpenseFormRow({
     initial?.participants ?? data.people.map((p) => p.id),
   )
   const [splitUi, setSplitUi] = useState<UiSplitMode>(
-    initial && initial.splitMode !== 'equal' ? initial.splitMode : 'equal',
+    initial?.items ? 'items' : initial && initial.splitMode !== 'equal' ? initial.splitMode : 'equal',
   )
+  const [itemLines, setItemLines] = useState<ItemLine[]>(
+    () =>
+      initial?.items?.lines.map((l) =>
+        newLine({ name: l.name, amount: l.amount.toFixed(2), people: l.people }),
+      ) ?? [],
+  )
+  const [tax, setTax] = useState(initial?.items?.tax ? initial.items.tax.toFixed(2) : '')
+  const [tip, setTip] = useState(initial?.items?.tip ? initial.items.tip.toFixed(2) : '')
   const [splitValues, setSplitValues] = useState<Record<string, string>>(() =>
     initial?.splits
       ? Object.fromEntries(
@@ -181,13 +208,35 @@ export function ExpenseFormRow({
     }
   }
 
-  const amountNum = Number.parseFloat(amount)
-  const split = buildSplit(splitUi, participants, splitValues, amountNum)
+  const itemsDraft: ExpenseItems = {
+    lines: itemLines.map((l) => ({
+      name: l.name.trim(),
+      amount: Number.parseFloat(l.amount),
+      people: l.people,
+    })),
+    tax: parseOptional(tax),
+    tip: parseOptional(tip),
+  }
+  const itemized =
+    splitUi === 'items'
+      ? itemizeToExact(
+          itemsDraft,
+          data.people.map((p) => p.id),
+        )
+      : null
+  // An itemized bill sets its own total and its own participants.
+  const amountNum = itemized ? (itemized.ok ? itemized.amount : Number.NaN) : Number.parseFloat(amount)
+  const effectiveParticipants = itemized?.ok ? itemized.participants : participants
+  const split: SplitResult = itemized
+    ? itemized.ok
+      ? { ok: true, splitMode: 'exact', splits: itemized.splits }
+      : itemized
+    : buildSplit(splitUi, participants, splitValues, amountNum)
   const valid =
     description.trim().length > 0 &&
     !Number.isNaN(amountNum) &&
     amountNum > 0 &&
-    participants.length > 0 &&
+    effectiveParticipants.length > 0 &&
     split.ok
 
   function toggle(id: string) {
@@ -203,6 +252,18 @@ export function ExpenseFormRow({
   function switchSplitUi(next: UiSplitMode) {
     setSplitUi(next)
     if (next === 'equal') return
+    if (next === 'items') {
+      // Start from the bill as typed so far: one line, everyone on it.
+      if (itemLines.length === 0) {
+        setItemLines([
+          newLine({
+            amount: Number.isNaN(Number.parseFloat(amount)) ? '' : amount,
+            people: participants,
+          }),
+        ])
+      }
+      return
+    }
     setSplitValues(() => {
       if (next === 'shares') {
         return Object.fromEntries(participants.map((id) => [id, '1']))
@@ -236,10 +297,12 @@ export function ExpenseFormRow({
       category,
       paidBy,
       amount: round2(amountNum),
-      participants,
+      participants: effectiveParticipants,
       splitMode: split.splitMode,
       splits: split.splits,
       receiptUrl,
+      items: itemized?.ok ? itemsDraft : null,
+      original: null,
     }
     closeThen(() => onSave(expense))
   }
@@ -262,8 +325,29 @@ export function ExpenseFormRow({
     reportDraft('paidBy', data.people.find((p) => p.id === v)?.name ?? '')
   }
   function changeAmount(v: string) {
+    if (itemized) return // the items set the total
     setAmount(v)
     reportDraft('amount', v)
+  }
+  const amountShown = itemized ? (itemized.ok ? itemized.amount.toFixed(2) : '') : amount
+  const amountTitle = itemized ? 'The items, tax and tip add up to this' : undefined
+
+  function updateLine(key: number, patch: Partial<Omit<ItemLine, 'key'>>) {
+    setItemLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+  }
+  function toggleLinePerson(key: number, id: string) {
+    setItemLines((prev) =>
+      prev.map((l) =>
+        l.key === key
+          ? {
+              ...l,
+              people: l.people.includes(id)
+                ? l.people.filter((x) => x !== id)
+                : [...l.people, id],
+            }
+          : l,
+      ),
+    )
   }
 
   /**
@@ -384,7 +468,7 @@ export function ExpenseFormRow({
               key={p.id}
               person={p}
               size="sm"
-              faded={!participants.includes(p.id)}
+              faded={!effectiveParticipants.includes(p.id)}
               className="ring-2 ring-card"
             />
           ))}
@@ -393,7 +477,9 @@ export function ExpenseFormRow({
           <MoneyInput
             variant="cell"
             currency={data.currency}
-            value={amount}
+            value={amountShown}
+            readOnly={!!itemized}
+            title={amountTitle}
             onChange={changeAmount}
             onSubmit={submit}
             onCancel={cancel}
@@ -422,7 +508,9 @@ export function ExpenseFormRow({
             <MoneyInput
               variant="cell"
               currency={data.currency}
-              value={amount}
+              value={amountShown}
+              readOnly={!!itemized}
+              title={amountTitle}
               onChange={changeAmount}
               onSubmit={submit}
               onCancel={cancel}
@@ -453,7 +541,12 @@ export function ExpenseFormRow({
               <span className="w-20 shrink-0 text-xs text-muted-foreground">
                 Split between
               </span>
-              {data.people.map((p) => {
+              {itemized && (
+                <span className="text-xs text-muted-foreground">
+                  Whoever has an item below
+                </span>
+              )}
+              {!itemized && data.people.map((p) => {
                 const on = participants.includes(p.id)
                 return (
                   <TogglePill
@@ -507,6 +600,7 @@ export function ExpenseFormRow({
               </div>
 
               {splitUi !== 'equal' &&
+                splitUi !== 'items' &&
                 participants.map((id) => {
                   const person = data.people.find((p) => p.id === id)
                   if (!person) return null
@@ -540,12 +634,112 @@ export function ExpenseFormRow({
               {splitUi !== 'equal' && !split.ok && (
                 <span className="text-xs text-destructive">{split.error}</span>
               )}
+              {itemized?.ok && (
+                <span className="text-xs text-muted-foreground">
+                  {effectiveParticipants
+                    .map(
+                      (id) =>
+                        `${data.people.find((p) => p.id === id)?.name ?? '?'} ${formatMoney(itemized.splits[id], data.currencyCode)}`,
+                    )
+                    .join(' · ')}
+                </span>
+              )}
               {splitUi === 'exact' && split.ok && !Number.isNaN(amountNum) && (
                 <span className="text-xs text-muted-foreground">
                   adds up to {formatMoney(amountNum, data.currencyCode)}
                 </span>
               )}
             </div>
+
+            {splitUi === 'items' && (
+              <div className="flex flex-col gap-1.5 sm:pl-22" aria-label="Bill items" role="group">
+                {itemLines.map((line, i) => (
+                  <div
+                    key={line.key}
+                    role="group"
+                    aria-label={`Item ${i + 1}`}
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    <input
+                      aria-label={`Item ${i + 1} name`}
+                      placeholder={`Item ${i + 1}`}
+                      value={line.name}
+                      onChange={(e) => updateLine(line.key, { name: e.target.value })}
+                      onKeyDown={submitKeys(submit, cancel)}
+                      className="w-32 rounded-sm border border-input bg-card px-1.5 py-1 text-xs outline-none focus:ring-2 focus:ring-ring"
+                    />
+                    <input
+                      aria-label={`Item ${i + 1} amount`}
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={line.amount}
+                      onChange={(e) => updateLine(line.key, { amount: e.target.value })}
+                      onKeyDown={submitKeys(submit, cancel)}
+                      className="w-16 rounded-sm border border-input bg-card px-1.5 py-1 text-right font-mono text-xs tabular-nums outline-none focus:ring-2 focus:ring-ring"
+                    />
+                    {data.people.map((p) => {
+                      const on = line.people.includes(p.id)
+                      return (
+                        <TogglePill
+                          key={p.id}
+                          pressed={on}
+                          onClick={() => toggleLinePerson(line.key, p.id)}
+                          title={`${p.name} had ${line.name.trim() || `item ${i + 1}`}`}
+                          className="px-2 py-0.5"
+                        >
+                          <span
+                            className={cn('size-2 shrink-0 rounded-full', CHART_BG[p.color], !on && 'opacity-30')}
+                            aria-hidden
+                          />
+                          <span className="max-w-16 truncate">{p.name}</span>
+                        </TogglePill>
+                      )
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setItemLines((prev) => prev.filter((l) => l.key !== line.key))}
+                      aria-label={`Remove item ${i + 1}`}
+                      className="text-muted-foreground transition-colors hover:text-destructive"
+                    >
+                      <X className="size-3.5" aria-hidden />
+                    </button>
+                  </div>
+                ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setItemLines((prev) => [...prev, newLine()])}
+                    className="inline-flex items-center gap-1 rounded-full border border-input px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <Plus className="size-3.5" aria-hidden />
+                    Add item
+                  </button>
+                  {(
+                    [
+                      ['Tax', tax, setTax],
+                      ['Tip', tip, setTip],
+                    ] as const
+                  ).map(([label, value, set]) => (
+                    <label
+                      key={label}
+                      className="inline-flex items-center gap-1 rounded-sm border border-input bg-card px-1.5 py-1 text-xs"
+                    >
+                      <span className="text-muted-foreground">{label}</span>
+                      <input
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={value}
+                        onChange={(e) => set(e.target.value)}
+                        onKeyDown={submitKeys(submit, cancel)}
+                        aria-label={label}
+                        className="w-14 bg-transparent text-right font-mono tabular-nums text-foreground outline-none"
+                      />
+                    </label>
+                  ))}
+                  <span className="text-xs text-muted-foreground">split by what each person had</span>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="w-20 shrink-0 text-xs text-muted-foreground">

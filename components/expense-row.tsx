@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageSquare, Pencil } from 'lucide-react'
+import { MessageSquare, Pencil, ReceiptText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   formatDate,
@@ -110,6 +110,7 @@ export function ExpenseRow({
 }) {
   const [zoom, setZoom] = useState(false)
   const [showComments, setShowComments] = useState(false)
+  const [showItems, setShowItems] = useState(false)
   const canEdit = useCan('edit')
   const payer = personById(data, e.paidBy)
   const editorPerson = editor ? viewerPerson(data, editor) : null
@@ -140,6 +141,22 @@ export function ExpenseRow({
         alt=""
         className="size-6 rounded object-cover ring-1 ring-border"
       />
+    </button>
+  ) : null
+
+  const itemsToggle = e.items ? (
+    <button
+      type="button"
+      onClick={() => setShowItems((v) => !v)}
+      aria-label={`Items on ${e.description}`}
+      aria-expanded={showItems}
+      title="Itemized bill"
+      className={cn(
+        'flex h-6 shrink-0 items-center rounded-md px-1 text-muted-foreground hover:bg-muted hover:text-foreground max-sm:h-8',
+        showItems && 'bg-muted text-foreground',
+      )}
+    >
+      <ReceiptText className="size-3.5 max-sm:size-4" aria-hidden />
     </button>
   ) : null
 
@@ -186,6 +203,7 @@ export function ExpenseRow({
             {description}
           </span>
           {receiptThumb}
+          {itemsToggle}
           {commentToggle}
           {editorPerson && <EditingChip person={editorPerson} />}
           <span className="font-mono tabular-nums text-foreground">
@@ -219,6 +237,7 @@ export function ExpenseRow({
             {description}
           </span>
           {receiptThumb}
+          {itemsToggle}
           {commentToggle}
           {editorPerson && <EditingChip person={editorPerson} />}
         </Cell>
@@ -261,6 +280,8 @@ export function ExpenseRow({
         </Cell>
       </div>
 
+      {showItems && e.items && <ItemsBreakdown expense={e} data={data} />}
+
       {showComments && (
         <CommentThread
           tripId={tripId}
@@ -277,6 +298,44 @@ export function ExpenseRow({
           onClose={() => setZoom(false)}
         />
       )}
+    </div>
+  )
+}
+
+/** The bill an itemized expense was split from, line by line. */
+function ItemsBreakdown({ expense: e, data }: { expense: Expense; data: TripData }) {
+  if (!e.items) return null
+  // Items are in the currency the bill was paid in.
+  const currency = e.original?.currency ?? data.currencyCode
+  const names = (ids: string[]) =>
+    ids.map((id) => personById(data, id)?.name ?? 'Someone').join(', ')
+  return (
+    <div className="border-t border-border/60 bg-muted/30 px-3 py-2 text-xs sm:px-4 sm:pl-28">
+      <table className="w-full max-w-lg">
+        <caption className="sr-only">Items on {e.description}</caption>
+        <tbody>
+          {e.items.lines.map((line, i) => (
+            <tr key={i}>
+              <td className="py-0.5 pr-3 text-foreground">{line.name || `Item ${i + 1}`}</td>
+              <td className="py-0.5 pr-3 text-muted-foreground">{names(line.people)}</td>
+              <td className="py-0.5 text-right font-mono tabular-nums">
+                {formatMoney(line.amount, currency)}
+              </td>
+            </tr>
+          ))}
+          {(['tax', 'tip'] as const)
+            .filter((k) => e.items![k] > 0)
+            .map((k) => (
+              <tr key={k} className="text-muted-foreground">
+                <td className="py-0.5 pr-3 capitalize">{k}</td>
+                <td className="py-0.5 pr-3">by share of the bill</td>
+                <td className="py-0.5 text-right font-mono tabular-nums">
+                  {formatMoney(e.items![k], currency)}
+                </td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
     </div>
   )
 }

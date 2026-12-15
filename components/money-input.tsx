@@ -19,6 +19,8 @@ export function MoneyInput({
   onCancel,
   className,
   variant = 'boxed',
+  readOnly = false,
+  title,
 }: {
   currency: string
   value: string
@@ -28,6 +30,9 @@ export function MoneyInput({
   className?: string
   /** `cell` is borderless and fills its parent, for editing inside a ledger column. */
   variant?: 'boxed' | 'cell'
+  /** Shown but computed elsewhere (e.g. an itemized bill's total). */
+  readOnly?: boolean
+  title?: string
 }) {
   const cell = variant === 'cell'
   return (
@@ -47,11 +52,14 @@ export function MoneyInput({
         placeholder="0.00"
         aria-label="Amount"
         value={value}
+        readOnly={readOnly}
+        title={title}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={submitKeys(onSubmit, onCancel)}
         className={cn(
           'bg-transparent text-right font-mono tabular-nums text-foreground outline-none',
           cell ? 'min-w-0 flex-1 pl-1' : 'w-24 px-1 py-1.5',
+          readOnly && 'text-muted-foreground',
           className,
         )}
       />

@@ -36,7 +36,22 @@ export type Expense = {
   splits?: Record<string, number>
   /** Path to an uploaded receipt image (relative to the API origin); null clears it. */
   receiptUrl?: string | null
+  /** The itemized bill an exact split was built from. Display only: never read by balance math. */
+  items?: ExpenseItems | null
+  /** What was paid in a foreign currency; `amount` is its value in the trip currency.
+      Display only: never read by balance math. */
+  original?: OriginalAmount | null
 }
+
+/** A bill split line by line, in the currency it was paid in. */
+export type ExpenseItems = {
+  lines: { name: string; amount: number; people: string[] }[]
+  tax: number
+  tip: number
+}
+
+/** A foreign-currency payment: `amount` of `currency`, at `rate` trip-currency units each. */
+export type OriginalAmount = { amount: number; currency: string; rate: number }
 
 /**
  * A comment on an expense. Deliberately separate from the money model — it
