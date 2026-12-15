@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import { TransitionLink as Link } from '@/components/transition-link'
 import { api, ApiError, errorMessage, type InvitePreview } from '@/lib/api'
 import { useAuth } from '@/lib/auth-store'
 import { tripPath } from '@/lib/routes'

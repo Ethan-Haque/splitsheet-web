@@ -251,6 +251,50 @@ html[data-vt-kind='create']::view-transition-new(root) {
   animation-duration: 360ms;
 }
 
+/* Page to page (dashboard <-> trip, New trip's page): a slower cross-fade than a
+   tab switch, with the arriving sheet rising a few pixels into place. `root`
+   stays a plain cross-fade whose two halves always sum to full opacity, so the
+   canvas never shows through mid-fade. Started by lib/page-transition.ts. */
+html[data-vt-kind='page']::view-transition-old(root),
+html[data-vt-kind='page']::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: ease-out;
+}
+html[data-vt-kind='page']::view-transition-old(main-sheet) {
+  animation: 180ms ease-out both vt-fade-out;
+}
+html[data-vt-kind='page']::view-transition-new(main-sheet) {
+  animation: 320ms 40ms cubic-bezier(0.2, 0.8, 0.2, 1) both vt-rise-in;
+}
+
+@keyframes vt-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Arrivals that no View Transition covers — Back/Forward, a first load — fade
+   in instead (components/page-enter.tsx). Only `from` is set, so nothing is
+   left behind once it ends: a lingering transform would turn the wrapper into
+   the containing block for every fixed-position child. */
+.page-enter {
+  animation: page-enter 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter {
+    animation: none;
+  }
+}
+
 @keyframes vt-fade-out {
   to {
     opacity: 0;

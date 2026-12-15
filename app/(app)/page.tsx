@@ -5,9 +5,11 @@ import { useRouter } from 'next/navigation'
 import { Dashboard } from '@/components/dashboard'
 import { TripsGate } from '@/components/trips-gate'
 import { tripPath } from '@/lib/routes'
+import { usePageRouter } from '@/lib/page-transition'
 
 export default function DashboardPage() {
   const router = useRouter()
+  const pageRouter = usePageRouter()
 
   // Legacy handoff: old invite tabs land on /?trip=<id>. Read from
   // window.location (not useSearchParams) to skip the Suspense requirement.
@@ -19,7 +21,7 @@ export default function DashboardPage() {
   return (
     <TripsGate>
       <Dashboard
-        onOpenTrip={(tripId) => router.push(tripPath(tripId))}
+        onOpenTrip={(tripId) => pageRouter.push(tripPath(tripId))}
         onTripCreated={(tripId) => router.replace(tripPath(tripId))}
       />
     </TripsGate>

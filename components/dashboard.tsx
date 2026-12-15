@@ -20,6 +20,7 @@ import { TripsTable } from '@/components/trip-card'
 import { CreateTripDialog } from '@/components/create-trip/create-trip-dialog'
 import { CREATE_PANEL_VT } from '@/components/create-trip/create-trip-flow'
 import { withSyncViewTransition } from '@/lib/view-transition'
+import { useSettlePageTransition } from '@/lib/page-transition'
 
 /** Trips shown per page in the dashboard list. */
 const TRIPS_PER_PAGE = 10
@@ -126,6 +127,8 @@ export function Dashboard({
   /** Leave for the new trip. Replaces the dialog's history entry. */
   onTripCreated: (tripId: string) => void
 }) {
+  // Mounted only once TripsGate has the summaries: the page is ready to land on.
+  useSettlePageTransition()
   const createDialog = useCreateTripDialog()
   const onCreateTrip = (e: React.MouseEvent<HTMLElement>) => createDialog.openFrom(e.currentTarget)
   const { summaries, joinTripByCode } = useTrips()

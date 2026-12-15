@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import NextLink from 'next/link'
+import { TransitionLink as NextLink } from '@/components/transition-link'
 import { ArrowUpRight, Check } from 'lucide-react'
 import { Panel } from '@/components/home/panel'
 import { PersonAvatar } from '@/components/person-avatar'

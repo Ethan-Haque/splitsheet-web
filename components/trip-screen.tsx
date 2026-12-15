@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import Link from 'next/link'
+import { TransitionLink } from '@/components/transition-link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { CenteredNote } from '@/components/centered-note'
 import { ExpenseSplitter } from '@/components/expense-splitter'
@@ -9,6 +9,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { parseSheetParam, parseViewParam, tripPath, type TripView } from '@/lib/routes'
 import { useTrips } from '@/lib/trips-store'
 import { settleViewTransition, withViewTransition } from '@/lib/view-transition'
+import { usePageRouter } from '@/lib/page-transition'
 
 /**
  * Settling has to happen before the browser paints, or a frame of the new DOM
@@ -36,6 +37,7 @@ function pushUrl(url: string) {
 /** Binds a trip route (/trips/[tripId]?sheet=<memberId>&view=<view>) to the workspace. */
 export function TripScreen({ tripId }: { tripId: string }) {
   const router = useRouter()
+  const pageRouter = usePageRouter()
   const searchParams = useSearchParams()
   const { openTrip, openTripStatus, openTripError, setOpenTripId, reloadOpenTrip } =
     useTrips()
@@ -67,9 +69,9 @@ export function TripScreen({ tripId }: { tripId: string }) {
     return (
       <CenteredNote>
         <span>Trip not found — it may have been deleted, or you were removed.</span>
-        <Link href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+        <TransitionLink href="/" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
           Back to dashboard
-        </Link>
+        </TransitionLink>
       </CenteredNote>
     )
   }
@@ -132,7 +134,7 @@ export function TripScreen({ tripId }: { tripId: string }) {
       onSelectSheet={selectSheet}
       onOpenView={openView}
       onCloseView={closeView}
-      onBack={() => router.push('/')}
+      onBack={() => pageRouter.push('/')}
     />
   )
 }

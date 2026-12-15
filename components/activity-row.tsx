@@ -1,4 +1,4 @@
-import NextLink from 'next/link'
+import { TransitionLink as NextLink } from '@/components/transition-link'
 import type { ActivityItem } from '@/lib/api'
 import { formatMoney, type ChartColor } from '@/lib/expense-data'
 import { activityLine } from '@/lib/history'
