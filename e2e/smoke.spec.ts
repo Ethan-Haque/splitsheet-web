@@ -170,7 +170,7 @@ test.describe('live smoke', () => {
 
   test('authenticates', async () => {
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(password)
+    await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     // The auth screen lives at '/', so a URL check passes while still logged

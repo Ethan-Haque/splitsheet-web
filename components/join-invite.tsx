@@ -5,6 +5,7 @@ import { TransitionLink as Link } from '@/components/transition-link'
 import { api, ApiError, errorMessage, type InvitePreview } from '@/lib/api'
 import { useAuth } from '@/lib/auth-store'
 import { tripPath } from '@/lib/routes'
+import { AuthFrame } from '@/components/auth-frame'
 import { AuthScreen } from '@/components/auth-screen'
 import { CenteredNote } from '@/components/centered-note'
 import { InviteAppTease } from '@/components/invite-app-tease'
@@ -133,42 +134,36 @@ function JoinGate({ code }: { code: string }) {
     )
   }
 
-  // Same shell as AuthScreen's, so flipping to signed-in mid-page keeps the
-  // card and the tease where they were.
+  // The same frame as AuthScreen's, so flipping to signed-in mid-page keeps
+  // the card and the tease where they were.
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-8">
-      <div className="w-full max-w-sm lg:grid lg:max-w-4xl lg:grid-cols-2 lg:items-center lg:gap-12">
-        <div className="mx-auto w-full max-w-sm">
-          {card}
+    <AuthFrame aside={tease}>
+      {card}
 
-          {preview.preview.sentToYou === false && (
-            <p className="mt-4 rounded-md border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-              This invite was emailed to{' '}
-              <span className="font-medium text-foreground">{preview.preview.sentTo}</span>,
-              but you&apos;re signed in as{' '}
-              <span className="font-medium text-foreground">{user?.email}</span>. Joining
-              gives this account the spot it was meant for.
-            </p>
-          )}
+      {preview.preview.sentToYou === false && (
+        <p className="mt-4 rounded-md border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+          This invite was emailed to{' '}
+          <span className="font-medium text-foreground">{preview.preview.sentTo}</span>,
+          but you&apos;re signed in as{' '}
+          <span className="font-medium text-foreground">{user?.email}</span>. Joining
+          gives this account the spot it was meant for.
+        </p>
+      )}
 
-          {joinError && (
-            <p role="alert" className="mt-4 text-center text-sm text-destructive">
-              {joinError}
-            </p>
-          )}
+      {joinError && (
+        <p role="alert" className="mt-4 text-center text-sm text-destructive">
+          {joinError}
+        </p>
+      )}
 
-          <Button onClick={join} disabled={joining} className="mt-4 w-full">
-            {joining ? 'Joining…' : 'Join trip'}
-          </Button>
-          <p className="mt-3 text-center text-sm">
-            <Link href="/" className="text-muted-foreground hover:underline">
-              Not now
-            </Link>
-          </p>
-        </div>
-
-        <div className="mx-auto mt-10 w-full max-w-sm lg:mt-0">{tease}</div>
-      </div>
-    </div>
+      <Button onClick={join} disabled={joining} className="mt-4 w-full">
+        {joining ? 'Joining…' : 'Join trip'}
+      </Button>
+      <p className="mt-3 text-center text-sm">
+        <Link href="/" className="text-muted-foreground hover:underline">
+          Not now
+        </Link>
+      </p>
+    </AuthFrame>
   )
 }

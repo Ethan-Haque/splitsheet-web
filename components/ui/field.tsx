@@ -1,6 +1,7 @@
 'use client'
 
-import { createContext, useContext, useId } from 'react'
+import { createContext, useContext, useId, useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
@@ -9,6 +10,9 @@ import { cn } from '@/lib/utils'
  * ids through by hand.
  */
 const FieldContext = createContext<{
+  /** The caption's id. Naming the input by it alone keeps a button inside the
+      label (a show-password toggle) out of the input's accessible name. */
+  labelledBy?: string
   describedBy?: string
   invalid: boolean
 } | null>(null)
@@ -39,12 +43,16 @@ function Field({
   children: React.ReactNode
 }) {
   const id = useId()
+  const labelId = `${id}-label`
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ')
 
   const caption = (
-    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+    <span
+      id={Wrapper === 'label' ? labelId : undefined}
+      className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
+    >
       {label}
     </span>
   )
@@ -76,7 +84,7 @@ function Field({
   // Hint and error sit outside the <label>: inside it they would become part
   // of the input's accessible name, and be read again via aria-describedby.
   return (
-    <FieldContext.Provider value={{ describedBy: describedBy || undefined, invalid: !!error }}>
+    <FieldContext.Provider value={{ labelledBy: labelId, describedBy: describedBy || undefined, invalid: !!error }}>
       <div className="flex flex-col gap-1.5">
         <label className="flex flex-col gap-1.5">
           {caption}
@@ -116,6 +124,7 @@ function TextInput({ className, ...props }: React.ComponentProps<'input'>) {
   const field = useContext(FieldContext)
   return (
     <input
+      aria-labelledby={field?.labelledBy}
       aria-invalid={field?.invalid || undefined}
       aria-describedby={field?.describedBy}
       className={cn(CONTROL_CLASS, className)}
@@ -124,4 +133,33 @@ function TextInput({ className, ...props }: React.ComponentProps<'input'>) {
   )
 }
 
-export { CONTROL_BASE, CONTROL_CLASS, Field, TextInput }
+/**
+ * A password TextInput with a show/hide button at its right end. The button
+ * sits inside the Field's <label>, which is why TextInput names itself by the
+ * caption alone (aria-labelledby): otherwise "Show password" would be read as
+ * part of the input's name. The button stays in the tab order after the input,
+ * and pressing it leaves focus where it was.
+ */
+function PasswordInput({ className, ...props }: Omit<React.ComponentProps<'input'>, 'type'>) {
+  const [visible, setVisible] = useState(false)
+  const Icon = visible ? EyeOff : Eye
+  return (
+    <span className="relative block">
+      <TextInput {...props} type={visible ? 'text' : 'password'} className={cn('pr-9', className)} />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        // A fixed name with aria-pressed, not a name that flips: screen readers
+        // announce "Show password, toggle button, pressed" when it's on.
+        aria-pressed={visible}
+        aria-label="Show password"
+        title={visible ? 'Hide password' : 'Show password'}
+        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        <Icon className="size-4" aria-hidden />
+      </button>
+    </span>
+  )
+}
+
+export { CONTROL_BASE, CONTROL_CLASS, Field, PasswordInput, TextInput }

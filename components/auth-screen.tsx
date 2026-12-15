@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AUTH_CARD_CLASS, AuthFrame, CheckInbox } from '@/components/auth-frame'
+import { AuthCard, AuthFrame, CheckInbox } from '@/components/auth-frame'
 import { PasswordRequirements } from '@/components/password-requirements'
 import { Button } from '@/components/ui/button'
-import { Field, TextInput } from '@/components/ui/field'
+import { Field, PasswordInput, TextInput } from '@/components/ui/field'
 import { ApiError, errorMessage } from '@/lib/api'
 import {
   type FieldErrors,
@@ -14,6 +14,7 @@ import {
   validateSignUp,
 } from '@/lib/auth-validation'
 import { useAuth } from '@/lib/auth-store'
+import { cn } from '@/lib/utils'
 
 type Mode = 'login' | 'register'
 type FieldName = 'displayName' | 'email' | 'password' | 'confirm'
@@ -57,6 +58,12 @@ export function AuthScreen({
   /** Bumped to move focus to the first invalid field once errors render. */
   const [focusTick, setFocusTick] = useState(0)
   const formRef = useRef<HTMLFormElement>(null)
+  const baseId = useId()
+  const tabIds = {
+    login: `${baseId}-tab-login`,
+    register: `${baseId}-tab-register`,
+    panel: `${baseId}-panel`,
+  }
 
   useEffect(() => {
     if (focusTick === 0) return
@@ -212,16 +219,18 @@ export function AuthScreen({
     <AuthFrame aside={aside}>
       {banner}
 
-      <form ref={formRef} onSubmit={submit} noValidate className={AUTH_CARD_CLASS}>
-        <h1 className="text-base font-semibold text-foreground">
-          {mode === 'login' ? 'Sign in' : 'Create your account'}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {mode === 'login'
+      <AuthCard
+        formRef={formRef}
+        onSubmit={submit}
+        tabs={<ModeTabs mode={mode} onSelect={switchMode} ids={tabIds} />}
+        panel={{ id: tabIds.panel, labelledBy: tabIds[mode] }}
+        title={mode === 'login' ? 'Sign in' : 'Create your account'}
+        description={
+          mode === 'login'
             ? 'Welcome back — your trips are waiting.'
-            : 'Track and split trip expenses with your crew.'}
-        </p>
-
+            : 'Track and split trip expenses with your crew.'
+        }
+      >
         <div className="mt-5 flex flex-col gap-4">
           {mode === 'register' && (
             <Field label="Name" error={fields.displayName}>
@@ -261,8 +270,7 @@ export function AuthScreen({
               )
             }
           >
-            <TextInput
-              type="password"
+            <PasswordInput
               name="password"
               value={values.password}
               onChange={(e) => change('password', e.target.value)}
@@ -274,8 +282,7 @@ export function AuthScreen({
           </Field>
           {mode === 'register' && (
             <Field label="Confirm password" error={fields.confirm}>
-              <TextInput
-                type="password"
+              <PasswordInput
                 name="confirm-password"
                 value={values.confirm}
                 onChange={(e) => change('confirm', e.target.value)}
@@ -306,33 +313,82 @@ export function AuthScreen({
         <Button type="submit" disabled={pending || coolingDown} className="mt-5 w-full">
           {pending ? 'One moment…' : mode === 'login' ? 'Sign in' : 'Create account'}
         </Button>
-      </form>
-
-      <p className="mt-4 text-center text-sm text-muted-foreground">
-        {mode === 'login' ? (
-          <>
-            No account?{' '}
-            <button
-              type="button"
-              onClick={() => switchMode('register')}
-              className="font-medium text-primary hover:underline"
-            >
-              Create one
-            </button>
-          </>
-        ) : (
-          <>
-            Already have an account?{' '}
-            <button
-              type="button"
-              onClick={() => switchMode('login')}
-              className="font-medium text-primary hover:underline"
-            >
-              Sign in
-            </button>
-          </>
-        )}
-      </p>
+      </AuthCard>
     </AuthFrame>
+  )
+}
+
+const TABS: { mode: Mode; label: string }[] = [
+  { mode: 'login', label: 'Sign in' },
+  { mode: 'register', label: 'Create account' },
+]
+
+/**
+ * The card's top edge: sheet tabs, like the trip screen's, with the open one
+ * merging into the card below. A real tablist, so arrow keys move between
+ * the two and Tab goes straight on into the form.
+ */
+function ModeTabs({
+  mode,
+  onSelect,
+  ids,
+}: {
+  mode: Mode
+  onSelect: (mode: Mode) => void
+  ids: Record<Mode | 'panel', string>
+}) {
+  function keyDown(e: React.KeyboardEvent) {
+    const last = TABS.length - 1
+    const at = TABS.findIndex((t) => t.mode === mode)
+    const moves: Record<string, number | undefined> = {
+      ArrowLeft: at === 0 ? last : at - 1,
+      ArrowRight: at === last ? 0 : at + 1,
+      Home: 0,
+      End: last,
+    }
+    const to = moves[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    if (to !== at) onSelect(TABS[to].mode)
+    // Selection follows focus, as the tabs pattern expects.
+    document.getElementById(ids[TABS[to].mode])?.focus()
+  }
+
+  return (
+    <div
+      role="tablist"
+      aria-label="Account"
+      onKeyDown={keyDown}
+      className="flex items-end gap-1 border-b border-border bg-muted/60 px-3 pt-2 sm:px-4"
+    >
+      {TABS.map((tab) => {
+        const active = tab.mode === mode
+        return (
+          <button
+            key={tab.mode}
+            id={ids[tab.mode]}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            aria-controls={ids.panel}
+            tabIndex={active ? 0 : -1}
+            onClick={() => !active && onSelect(tab.mode)}
+            className={cn(
+              'relative -mb-px flex min-h-10 items-center rounded-t-md border px-3.5 text-sm font-medium transition-colors sm:min-h-9',
+              // The open tab drops its bottom border into the card's colour,
+              // so it reads as the top of the card rather than a button on it.
+              active
+                ? 'border-border border-b-card bg-card text-foreground'
+                : 'border-transparent text-muted-foreground hover:bg-card/60 hover:text-foreground',
+            )}
+          >
+            {active && (
+              <span className="absolute inset-x-0 top-0 h-0.5 rounded-t-md bg-primary" aria-hidden />
+            )}
+            {tab.label}
+          </button>
+        )
+      })}
+    </div>
   )
 }

@@ -2,10 +2,10 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { AUTH_CARD_CLASS, AuthFrame } from '@/components/auth-frame'
+import { AuthCard, AuthFrame } from '@/components/auth-frame'
 import { Button } from '@/components/ui/button'
 import { PasswordRequirements } from '@/components/password-requirements'
-import { Field, TextInput } from '@/components/ui/field'
+import { Field, PasswordInput, TextInput } from '@/components/ui/field'
 import { ApiError, api, errorMessage } from '@/lib/api'
 import { type FieldErrors, emailError, validateNewPassword } from '@/lib/auth-validation'
 import { useAuth } from '@/lib/auth-store'
@@ -50,26 +50,30 @@ export function ForgotPassword() {
   if (sent) {
     return (
       <AuthFrame>
-        <div className={AUTH_CARD_CLASS}>
-          <h1 className="text-base font-semibold text-foreground">Check your inbox</h1>
-          {/* Worded as "if": the server answers the same for unknown addresses. */}
-          <p className="mt-2 text-sm text-muted-foreground">
-            If an account uses <span className="font-medium text-foreground">{email.trim()}</span>,
-            a link to reset its password is on the way. It works for 1 hour.
-          </p>
+        <AuthCard
+          title="Check your inbox"
+          // Worded as "if": the server answers the same for unknown addresses.
+          description={
+            <>
+              If an account uses{' '}
+              <span className="font-medium text-foreground">{email.trim()}</span>, a link to
+              reset its password is on the way. It works for 1 hour.
+            </>
+          }
+        >
           <BackToSignIn />
-        </div>
+        </AuthCard>
       </AuthFrame>
     )
   }
 
   return (
     <AuthFrame>
-      <form onSubmit={submit} noValidate className={AUTH_CARD_CLASS}>
-        <h1 className="text-base font-semibold text-foreground">Reset your password</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Enter your account&apos;s email and we&apos;ll send you a link.
-        </p>
+      <AuthCard
+        onSubmit={submit}
+        title="Reset your password"
+        description="Enter your account’s email and we’ll send you a link."
+      >
         <div className="mt-5">
           <Field label="Email" error={fieldError}>
             <TextInput
@@ -97,7 +101,7 @@ export function ForgotPassword() {
         <Button type="submit" disabled={pending} className="mt-5 w-full">
           {pending ? 'Sending…' : 'Send reset link'}
         </Button>
-      </form>
+      </AuthCard>
       <BackToSignIn />
     </AuthFrame>
   )
@@ -149,37 +153,35 @@ export function ResetPassword({ token }: { token: string | null }) {
   if (!token) {
     return (
       <AuthFrame>
-        <div className={AUTH_CARD_CLASS}>
-          <h1 className="text-base font-semibold text-foreground">This link is incomplete</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Open the link from your email again, or ask for a new one.
-          </p>
+        <AuthCard
+          title="This link is incomplete"
+          description="Open the link from your email again, or ask for a new one."
+        >
           <Link
             href="/forgot-password"
             className="mt-4 inline-block text-sm font-medium text-primary hover:underline"
           >
             Send a new link
           </Link>
-        </div>
+        </AuthCard>
       </AuthFrame>
     )
   }
 
   return (
     <AuthFrame>
-      <form onSubmit={submit} noValidate className={AUTH_CARD_CLASS}>
-        <h1 className="text-base font-semibold text-foreground">Choose a new password</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          This signs you out on every other device.
-        </p>
+      <AuthCard
+        onSubmit={submit}
+        title="Choose a new password"
+        description="This signs you out on every other device."
+      >
         <div className="mt-5 flex flex-col gap-4">
           <Field
             label="New password"
             error={fields.password}
             hint={<PasswordRequirements password={password} showMissing={attempted} />}
           >
-            <TextInput
-              type="password"
+            <PasswordInput
               name="password"
               value={password}
               onChange={(e) => change({ password: e.target.value, confirm })}
@@ -189,8 +191,7 @@ export function ResetPassword({ token }: { token: string | null }) {
             />
           </Field>
           <Field label="Confirm password" error={fields.confirm}>
-            <TextInput
-              type="password"
+            <PasswordInput
               name="confirm-password"
               value={confirm}
               onChange={(e) => change({ password, confirm: e.target.value })}
@@ -216,7 +217,7 @@ export function ResetPassword({ token }: { token: string | null }) {
         <Button type="submit" disabled={pending} className="mt-5 w-full">
           {pending ? 'Saving…' : 'Save and sign in'}
         </Button>
-      </form>
+      </AuthCard>
       <BackToSignIn />
     </AuthFrame>
   )

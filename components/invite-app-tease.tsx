@@ -1,5 +1,5 @@
-import { Check } from 'lucide-react'
 import type { InvitePreview } from '@/lib/api'
+import { ProductPoints } from '@/components/auth-showcase'
 import { PersonAvatar } from '@/components/person-avatar'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -16,12 +16,6 @@ const ROWS = [
   { description: 'w-28', amount: 'w-9' },
   { description: 'w-20', amount: 'w-11' },
 ] as const
-
-const POINTS = [
-  'Log an expense and pick who it covers',
-  'Balances update for everyone as you go',
-  'Settle up in the fewest possible payments',
-]
 
 /**
  * What the invitee is signing up for: the expense ledger with its data
@@ -80,14 +74,7 @@ export function InviteAppTease({ members }: { members: InvitePreview['members'] 
         </div>
       </div>
 
-      <ul className="mt-4 flex flex-col gap-2">
-        {POINTS.map((point) => (
-          <li key={point} className="flex items-start gap-2 text-sm text-muted-foreground">
-            <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-            {point}
-          </li>
-        ))}
-      </ul>
+      <ProductPoints className="mt-4" />
     </div>
   )
 }

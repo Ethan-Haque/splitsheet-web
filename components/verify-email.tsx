@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AUTH_CARD_CLASS, AuthFrame, ResendVerification } from '@/components/auth-frame'
+import { AuthCard, AuthFrame, ResendVerification } from '@/components/auth-frame'
 import { CenteredNote } from '@/components/centered-note'
 import { Field, TextInput } from '@/components/ui/field'
 import { api, errorMessage } from '@/lib/api'
@@ -44,11 +44,14 @@ function ExpiredLink({ message }: { message: string }) {
   const [email, setEmail] = useState('')
   const valid = /^\S+@\S+\.\S+$/.test(email.trim())
   return (
-    <div className={AUTH_CARD_CLASS}>
-      <h1 className="text-base font-semibold text-foreground">Couldn&apos;t confirm your email</h1>
-      <p role="alert" className="mt-2 text-sm text-muted-foreground">
-        {/\p{P}$/u.test(message) ? message : `${message}.`} Links work once and expire after 24 hours. Enter your email for a new one.
-      </p>
+    <AuthCard
+      title="Couldn’t confirm your email"
+      description={
+        <span role="alert">
+          {/\p{P}$/u.test(message) ? message : `${message}.`} Links work once and expire after 24 hours. Enter your email for a new one.
+        </span>
+      }
+    >
       <div className="mt-5">
         <Field label="Email">
           <TextInput
@@ -72,7 +75,7 @@ function ExpiredLink({ message }: { message: string }) {
           Back to sign in
         </Link>
       </p>
-    </div>
+    </AuthCard>
   )
 }
 

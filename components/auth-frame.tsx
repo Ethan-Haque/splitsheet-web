@@ -1,47 +1,115 @@
 'use client'
 
 import { useState } from 'react'
-import { Table2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { AuthShowcase } from '@/components/auth-showcase'
+import { BrandMark } from '@/components/brand-mark'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { api, errorMessage } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
-/** The logo-over-a-card page every signed-out screen shares. */
+/**
+ * The page every signed-out screen shares: a top bar like the dashboard's,
+ * then the content beside a second column. That column is the product
+ * showcase unless the page brings its own (the invite page's sheet tease),
+ * or passes `aside={null}` for none.
+ *
+ * The default showcase is desktop-only: on a phone the form is the page. A
+ * page's own aside stacks under the content there instead, since it says
+ * something about this visit in particular.
+ */
 export function AuthFrame({
   aside,
   children,
 }: {
-  /** Second column beside the content on lg+, below it otherwise. */
   aside?: React.ReactNode
   children: React.ReactNode
 }) {
-  return (
-    <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-8">
-      <div
-        className={cn(
-          'w-full max-w-sm',
-          aside && 'lg:grid lg:max-w-4xl lg:grid-cols-2 lg:items-center lg:gap-12',
-        )}
-      >
-        <div className={cn(aside && 'mx-auto w-full max-w-sm')}>
-          <div className="mb-6 flex items-center justify-center gap-2">
-            <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <Table2 className="size-5" aria-hidden />
-            </span>
-            <span className="text-xl font-semibold tracking-tight text-foreground">
-              Splitsheet
-            </span>
-          </div>
-          {children}
-        </div>
+  const showcase = aside === undefined
+  const second = showcase ? <AuthShowcase /> : aside
 
-        {aside && <div className="mx-auto mt-10 w-full max-w-sm lg:mt-0">{aside}</div>}
+  return (
+    <div className="flex min-h-dvh flex-col bg-background">
+      <header className="border-b border-border bg-card">
+        <div className="flex items-center gap-2 px-4 py-2.5 sm:px-6">
+          <div className="mr-auto">
+            <BrandMark />
+          </div>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <div className={cn('flex flex-1 flex-col', second && 'lg:grid lg:grid-cols-2')}>
+        <main className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
+          <div className="w-full max-w-sm">{children}</div>
+        </main>
+
+        {second && (
+          <aside
+            aria-label={showcase ? 'About Splitsheet' : undefined}
+            className={cn(
+              'items-center justify-center border-border bg-muted/40 px-4 py-10 sm:px-6 lg:border-l lg:px-12',
+              showcase ? 'hidden lg:flex' : 'flex border-t lg:border-t-0',
+            )}
+          >
+            <div className="w-full max-w-sm lg:max-w-md">{second}</div>
+          </aside>
+        )}
       </div>
     </div>
   )
 }
 
-export const AUTH_CARD_CLASS = 'rounded-lg border border-border bg-card p-6'
+/**
+ * The card a signed-out screen's content sits in: a ledger card, with an
+ * optional tab strip across its top (sign in / create account). Rendered as
+ * a <form> when given `onSubmit`, so the card is the form's own border.
+ */
+export function AuthCard({
+  title,
+  description,
+  tabs,
+  panel,
+  onSubmit,
+  formRef,
+  children,
+}: {
+  title: React.ReactNode
+  description?: React.ReactNode
+  /** A tab strip, drawn as the card's top edge. */
+  tabs?: React.ReactNode
+  /** Makes the body the tabpanel of the strip's selected tab. */
+  panel?: { id: string; labelledBy: string }
+  onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void
+  formRef?: React.Ref<HTMLFormElement>
+  children?: React.ReactNode
+}) {
+  const body = (
+    <div
+      id={panel?.id}
+      role={panel ? 'tabpanel' : undefined}
+      aria-labelledby={panel?.labelledBy}
+      className="p-5 sm:p-6"
+    >
+      <h1 className="text-lg font-semibold tracking-tight text-foreground">{title}</h1>
+      {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+      {children}
+    </div>
+  )
+  const className = 'overflow-hidden rounded-lg border border-border bg-card shadow-sm'
+
+  return onSubmit ? (
+    <form ref={formRef} onSubmit={onSubmit} noValidate className={className}>
+      {tabs}
+      {body}
+    </form>
+  ) : (
+    <div className={className}>
+      {tabs}
+      {body}
+    </div>
+  )
+}
 
 /** "Check your inbox" — after registering, or after a login the server refused as unverified. */
 export function CheckInbox({
@@ -52,13 +120,16 @@ export function CheckInbox({
   onBack: () => void
 }) {
   return (
-    <div className={AUTH_CARD_CLASS}>
-      <h1 className="text-base font-semibold text-foreground">Check your inbox</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        We sent a confirmation link to{' '}
-        <span className="font-medium text-foreground">{email}</span>. Open it to
-        finish signing in.
-      </p>
+    <AuthCard
+      title="Check your inbox"
+      description={
+        <>
+          We sent a confirmation link to{' '}
+          <span className="font-medium text-foreground">{email}</span>. Open it to
+          finish signing in.
+        </>
+      }
+    >
       <ResendVerification email={email} className="mt-5 w-full" />
       <button
         type="button"
@@ -67,7 +138,7 @@ export function CheckInbox({
       >
         Back to sign in
       </button>
-    </div>
+    </AuthCard>
   )
 }
 
