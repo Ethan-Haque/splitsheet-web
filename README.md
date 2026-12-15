@@ -31,7 +31,7 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, Vitest, Playw
 - Pay details on settle-up rows (say, an e-Transfer address) and once-a-day email reminders to people who owe you
 - Direct person-to-person charges outside shared expenses
 - Trip and per-category budgets, with progress against the trip dates
-- Receipt photos on expenses
+- Receipt photos on expenses, and receipt scanning that reads a photo into itemized lines, tax and tip for you to assign (Google Cloud Vision, when the API has a key)
 - CSV import from card statements, with category guessing and duplicate detection
 - Friends, invite links, and claim links that hand a placeholder member's history to a real account
 - Email confirmation on sign-up and password reset

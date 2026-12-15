@@ -11,12 +11,30 @@ import type {
 import type { Trip, TripStatus, TripSummary } from '@/lib/trips-data'
 import type { EditingState } from '@/lib/realtime-events'
 import { getClientId } from '@/lib/client-id'
+import type { ScannedReceipt } from '@/lib/receipt-scan'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 
 /** The SSE stream carrying realtime events for all the user's trips. */
 export function eventsUrl(): string {
   return `${API_URL}/api/events?clientId=${encodeURIComponent(getClientId())}`
+}
+
+let receiptScanFlag: Promise<boolean> | null = null
+
+/**
+ * Whether the server can scan receipts (it has a Vision key). Asked once per
+ * page load; an unreachable server counts as no, and is asked again later.
+ */
+export function receiptScanEnabled(): Promise<boolean> {
+  receiptScanFlag ??= fetch(`${API_URL}/api/health`)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((body: { features?: { receiptScan?: unknown } } | null) => body?.features?.receiptScan === true)
+    .catch(() => {
+      receiptScanFlag = null
+      return false
+    })
+  return receiptScanFlag
 }
 
 /** Absolute URL for a server asset path (e.g. an uploaded receipt), for <img>. */
@@ -449,6 +467,13 @@ export const api = {
       form,
     })
   },
+
+  /** Reads an uploaded receipt into draft bill lines (Google Cloud Vision on the server). */
+  scanReceipt: (tripId: string, url: string) =>
+    request<ScannedReceipt>(`/api/trips/${tripId}/receipts/scan`, {
+      method: 'POST',
+      json: { url },
+    }),
 
   addExpense: (tripId: string, body: NewExpense) =>
     request<Expense>(`/api/trips/${tripId}/expenses`, { method: 'POST', json: body }),

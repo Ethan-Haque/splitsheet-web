@@ -1,7 +1,7 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { Check, Paperclip, Plus, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, Paperclip, Plus, ScanText, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   CATEGORIES,
@@ -15,7 +15,8 @@ import {
   type SplitMode,
   type TripData,
 } from '@/lib/expense-data'
-import { api, assetUrl } from '@/lib/api'
+import { api, ApiError, assetUrl, receiptScanEnabled } from '@/lib/api'
+import { scanToDraft, totalMismatch } from '@/lib/receipt-scan'
 import { itemizeToExact } from '@/lib/itemize'
 import { CURRENCIES, convert, convertSplits, fetchRate, roundRate, unconvertSplits } from '@/lib/currency'
 import { MoneyInput, submitKeys } from '@/components/money-input'
@@ -206,18 +207,81 @@ export function ExpenseFormRow({
   const [receiptUrl, setReceiptUrl] = useState<string | null>(initial?.receiptUrl ?? null)
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const scanInputRef = useRef<HTMLInputElement>(null)
   const toastError = useErrorToast()
+  /** Whether the server has receipt scanning on; the buttons stay hidden until it says so. */
+  const [scanEnabled, setScanEnabled] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  /** What the last scan found, for the note under the items. */
+  const [scanned, setScanned] = useState<{ count: number; total: number | null } | null>(null)
 
-  async function pickReceipt(file: File | undefined) {
-    if (!file) return
+  useEffect(() => {
+    let live = true
+    void receiptScanEnabled().then((on) => live && setScanEnabled(on))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  /** Uploads and attaches a receipt photo; returns its path, or null if it failed. */
+  async function pickReceipt(file: File | undefined): Promise<string | null> {
+    if (!file) return null
     setUploading(true)
     try {
       const { url } = await api.uploadReceipt(tripId, file)
       setReceiptUrl(url)
+      return url
     } catch (err) {
       toastError(err)
+      return null
     } finally {
       setUploading(false)
+    }
+  }
+
+  /**
+   * Reads an attached receipt into Items mode. The scanned lines replace any
+   * typed ones and start with nobody on them: the user taps who had what.
+   */
+  async function readItems(url: string) {
+    setScanning(true)
+    try {
+      const scan = await api.scanReceipt(tripId, url)
+      if (scan.lines.length === 0) {
+        toastError(new Error('Couldn’t find any items on that receipt. Add them by hand.'))
+        return
+      }
+      const draft = scanToDraft(scan)
+      setSplitUi('items')
+      setItemLines(draft.lines.map((l) => newLine(l)))
+      setTax(draft.tax)
+      setTip(draft.tip)
+      setScanned({ count: draft.lines.length, total: scan.total })
+      if (!description.trim() && scan.merchant) changeDescription(scan.merchant.slice(0, 80))
+    } catch (err) {
+      // The client hides a 5xx body behind a generic message; these two are worth naming.
+      const code = err instanceof ApiError ? err.code : undefined
+      toastError(
+        code === 'scan_unavailable'
+          ? new Error('Receipt scanning isn’t set up on this server.')
+          : code === 'scan_failed'
+            ? new Error('Couldn’t read the receipt. Try again, or add the items by hand.')
+            : err,
+      )
+    } finally {
+      setScanning(false)
+    }
+  }
+
+  async function scanFile(file: File | undefined) {
+    if (!file) return
+    // Busy from the upload on, so the buttons read "Reading…" throughout.
+    setScanning(true)
+    try {
+      const url = await pickReceipt(file)
+      if (url) await readItems(url)
+    } finally {
+      setScanning(false)
     }
   }
 
@@ -230,6 +294,13 @@ export function ExpenseFormRow({
     tax: parseOptional(tax),
     tip: parseOptional(tip),
   }
+  // Lines, tax and tip as typed, before anyone is on them (itemizeToExact
+  // only totals a bill once every line has someone).
+  const draftTotal =
+    itemsDraft.lines.reduce((s, l) => s + (Number.isFinite(l.amount) ? l.amount : 0), 0) +
+    (Number.isFinite(itemsDraft.tax) ? itemsDraft.tax : 0) +
+    (Number.isFinite(itemsDraft.tip) ? itemsDraft.tip : 0)
+  const mismatch = scanned ? totalMismatch(round2(draftTotal), scanned.total) : null
   const itemized =
     splitUi === 'items'
       ? itemizeToExact(
@@ -387,7 +458,14 @@ export function ExpenseFormRow({
     setAmount(v)
     reportDraft('amount', v)
   }
-  const amountShown = itemized ? (itemized.ok ? itemized.amount.toFixed(2) : '') : amount
+  // Until every line has someone, show what the lines add up to so far.
+  const amountShown = itemized
+    ? itemized.ok
+      ? itemized.amount.toFixed(2)
+      : draftTotal > 0
+        ? round2(draftTotal).toFixed(2)
+        : ''
+    : amount
   const amountTitle = itemized ? 'The items, tax and tip add up to this' : undefined
 
   function updateLine(key: number, patch: Partial<Omit<ItemLine, 'key'>>) {
@@ -796,6 +874,19 @@ export function ExpenseFormRow({
                   ))}
                   <span className="text-xs text-muted-foreground">split by what each person had</span>
                 </div>
+                {scanned && (
+                  <p className="text-xs text-muted-foreground" role="status">
+                    Found {scanned.count} {scanned.count === 1 ? 'item' : 'items'} on the receipt.
+                    {itemsDraft.lines.some((l) => l.people.length === 0) && ' Tap who had each one.'}
+                    {mismatch && (
+                      <span className="text-destructive">
+                        {' '}
+                        Lines add up to {formatMoney(mismatch.itemized, currency)}; the receipt says{' '}
+                        {formatMoney(mismatch.receipt, currency)}.
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
             )}
 
@@ -871,6 +962,18 @@ export function ExpenseFormRow({
                     className="size-8 rounded object-cover"
                   />
                   <span className="text-xs text-muted-foreground">Attached</span>
+                  {scanEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => void readItems(receiptUrl)}
+                      disabled={scanning}
+                      title="Fill the items from this receipt (sends the photo to Google Cloud Vision)"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary transition-colors hover:underline disabled:opacity-50"
+                    >
+                      <ScanText className="size-3.5" aria-hidden />
+                      {scanning ? 'Reading…' : 'Read items'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setReceiptUrl(null)}
@@ -884,13 +987,44 @@ export function ExpenseFormRow({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading}
+                  disabled={uploading || scanning}
                   className="inline-flex items-center gap-1.5 rounded-full border border-input px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
                 >
                   <Paperclip className="size-3.5" aria-hidden />
-                  {uploading ? 'Uploading…' : 'Add photo'}
+                  {uploading && !scanning ? 'Uploading…' : 'Add photo'}
                 </button>
               )}
+              {!receiptUrl && scanEnabled && (
+                <button
+                  type="button"
+                  onClick={() => scanInputRef.current?.click()}
+                  disabled={uploading || scanning}
+                  title="Photograph the bill and fill the items from it"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-input px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                >
+                  <ScanText className="size-3.5" aria-hidden />
+                  {scanning ? 'Reading…' : 'Scan items'}
+                </button>
+              )}
+              {scanEnabled && (
+                <span className="text-xs text-muted-foreground">
+                  Scanning sends the photo to Google Cloud Vision to read it.
+                </span>
+              )}
+              <input
+                ref={scanInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                // Phones open the camera; desktops show the file picker.
+                capture="environment"
+                className="hidden"
+                aria-hidden
+                tabIndex={-1}
+                onChange={(e) => {
+                  void scanFile(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
               <input
                 ref={fileInputRef}
                 type="file"
