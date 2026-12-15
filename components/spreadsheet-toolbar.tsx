@@ -6,13 +6,15 @@ import {
   Download,
   Eye,
   History,
+  MapPin,
+  MoreHorizontal,
   Plus,
   Settings2,
   Table2,
   Upload,
   Users,
 } from 'lucide-react'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
   buildLedgerCsv,
@@ -21,8 +23,11 @@ import {
   exportFileName,
 } from '@/lib/csv-export'
 import { PresenceAvatars } from '@/components/presence-avatars'
-import { formatMoney, tripTotal, type TripData } from '@/lib/expense-data'
+import { formatMoney, tripTotal } from '@/lib/expense-data'
+import { formatRange, type Trip } from '@/lib/trips-data'
 import { useCan } from '@/lib/trip-role'
+
+const MENU_ID = 'trip-actions-menu'
 
 export function SpreadsheetToolbar({
   tripId,
@@ -36,7 +41,7 @@ export function SpreadsheetToolbar({
   onBack,
 }: {
   tripId: string
-  data: TripData
+  data: Trip
   onRename: (name: string) => void
   onAddExpense: () => void
   onImportFile: (file: File) => void
@@ -49,72 +54,89 @@ export function SpreadsheetToolbar({
   const canManage = useCan('manage')
   const total = tripTotal(data)
   const fileRef = useRef<HTMLInputElement>(null)
-  const exportMenu = useRef<HTMLDetailsElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   function exportCsv(kind: 'ledger' | 'settle-up') {
-    if (exportMenu.current) exportMenu.current.open = false
     const text = kind === 'ledger' ? buildLedgerCsv(data) : buildSettleUpCsv(data)
     downloadCsv(exportFileName(data.name, kind), text)
   }
 
   return (
+    // overflow-hidden is what lets [scrollbar-gutter:stable] apply, which keeps
+    // this centred column lined up with <main>'s below. The action menu is a
+    // popover, so it renders in the top layer and the clip cannot cut it off.
     <header className="overflow-hidden border-b border-border bg-card [scrollbar-gutter:stable]">
-      {/* Stacked below sm. The action group is shrink-0 and costs more than a
-          phone is wide, so on one row the trip name — the only flexible child —
-          absorbs the whole deficit and truncates to nothing. Giving the name its
-          own row buys it the full width; the buttons already fit on theirs. */}
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          {onBack ? (
-            <button
-              onClick={onBack}
-              aria-label="Back to trips"
-              className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <ArrowLeft className="size-5" aria-hidden />
-            </button>
-          ) : (
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <Table2 className="size-5" aria-hidden />
-            </span>
-          )}
-          <div className="min-w-0">
-            <input
-              aria-label="Trip name"
-              value={data.name}
-              readOnly={!canManage}
-              onChange={(e) => onRename(e.target.value)}
-              className={cn(
-                'w-full truncate rounded-sm bg-transparent text-base font-semibold text-foreground outline-none sm:text-lg',
-                canManage && 'focus:bg-muted focus:px-1',
-              )}
-            />
-            <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
-                <Users className="size-3.5" aria-hidden />
-                {data.people.length} travelers
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Table2 className="size-3.5" aria-hidden />
-                {data.expenses.length} entries
-              </span>
-              {!canEdit && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">
-                  <Eye className="size-3.5" aria-hidden />
-                  View only
+      {/* The trip's own cover, carried over from its dashboard card. */}
+      <div className={cn('h-1 w-full', data.cover)} aria-hidden />
+
+      <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-2.5 sm:px-6">
+        {onBack ? (
+          <button
+            onClick={onBack}
+            aria-label="Back to trips"
+            className={cn(
+              'flex size-9 shrink-0 items-center justify-center rounded-md text-white shadow-sm ring-1 ring-black/5 transition-opacity hover:opacity-90',
+              data.cover,
+            )}
+          >
+            <ArrowLeft className="size-5 drop-shadow-sm" aria-hidden />
+          </button>
+        ) : (
+          <span
+            className={cn(
+              'flex size-9 shrink-0 items-center justify-center rounded-md text-white',
+              data.cover,
+            )}
+          >
+            <Table2 className="size-5" aria-hidden />
+          </span>
+        )}
+
+        <div className="min-w-0 flex-1">
+          <input
+            aria-label="Trip name"
+            value={data.name}
+            readOnly={!canManage}
+            onChange={(e) => onRename(e.target.value)}
+            className={cn(
+              'w-full truncate rounded-sm bg-transparent text-base font-semibold text-foreground outline-none sm:text-lg',
+              canManage && 'focus:bg-muted focus:px-1',
+            )}
+          />
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            {data.location && (
+              <>
+                <span className="inline-flex min-w-0 items-center gap-1">
+                  <MapPin className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{data.location}</span>
                 </span>
-              )}
-            </div>
+                <span aria-hidden>·</span>
+              </>
+            )}
+            <span className="shrink-0 whitespace-nowrap">
+              {formatRange(data.startDate, data.endDate)}
+            </span>
+            <span className="hidden sm:inline" aria-hidden>
+              ·
+            </span>
+            <span className="hidden shrink-0 whitespace-nowrap sm:inline">
+              {data.people.length} travelers
+            </span>
+            {!canEdit && (
+              <span className="ml-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">
+                <Eye className="size-3.5" aria-hidden />
+                View only
+              </span>
+            )}
           </div>
         </div>
 
-        {/* justify-between below sm so presence anchors the left of its own row
-            and the buttons spread across the rest; gap-4 only once the row has
-            to share its width with the trip name again. */}
-        <div className="flex shrink-0 items-center justify-between gap-1.5 sm:justify-end sm:gap-4">
-          <PresenceAvatars tripId={tripId} data={data} />
-          {/* Total lives in the overview footer on phones */}
-          <div className="hidden text-right sm:block">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+          <div className="hidden sm:block">
+            <PresenceAvatars tripId={tripId} data={data} />
+          </div>
+          <div className="hidden text-right md:block">
             <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
               {formatMoney(total, data.currencyCode)}
             </div>
@@ -122,6 +144,16 @@ export function SpreadsheetToolbar({
               Trip total
             </div>
           </div>
+          <Button
+            variant="outline"
+            onClick={onManagePeople}
+            className="hidden gap-1.5 sm:inline-flex"
+            aria-label="Manage people"
+          >
+            <Users className="size-4" aria-hidden />
+            <span className="hidden lg:inline">People</span>
+          </Button>
+
           <input
             ref={fileRef}
             type="file"
@@ -135,81 +167,101 @@ export function SpreadsheetToolbar({
               e.target.value = ''
             }}
           />
-          {canManage && (
-            <Button
-              variant="outline"
-              onClick={onTripSettings}
-              className="gap-1.5"
-              aria-label="Trip settings"
-            >
-              <Settings2 className="size-4" aria-hidden />
-              <span className="hidden lg:inline">Settings</span>
-            </Button>
-          )}
           <Button
+            ref={triggerRef}
             variant="outline"
-            onClick={onHistory}
-            className="gap-1.5"
-            aria-label="Version history"
+            popoverTarget={MENU_ID}
+            aria-label="More actions"
+            className="w-8 px-0"
           >
-            <History className="size-4" aria-hidden />
-            <span className="hidden lg:inline">History</span>
+            <MoreHorizontal className="size-4" aria-hidden />
           </Button>
-          <Button
-            variant="outline"
-            onClick={onManagePeople}
-            className="gap-1.5"
-            aria-label="Manage people"
+          <div
+            ref={menuRef}
+            id={MENU_ID}
+            popover="auto"
+            role="menu"
+            aria-label="Trip actions"
+            // A popover is fixed to the viewport, so it is placed under its
+            // trigger each time it opens rather than by layout.
+            onBeforeToggle={(e) => {
+              const trigger = triggerRef.current
+              const menu = menuRef.current
+              if (e.newState !== 'open' || !trigger || !menu) return
+              const r = trigger.getBoundingClientRect()
+              menu.style.top = `${r.bottom + 4}px`
+              menu.style.right = `${window.innerWidth - r.right}px`
+            }}
+            className="fixed inset-auto m-0 w-52 flex-col rounded-md border border-border bg-card p-1 text-foreground shadow-lg open:flex [&:popover-open]:flex"
           >
-            <Users className="size-4" aria-hidden />
-            <span className="hidden sm:inline">People</span>
-          </Button>
+            <MenuItem icon={Users} className="sm:hidden" onClick={onManagePeople}>
+              People
+            </MenuItem>
+            {canManage && (
+              <MenuItem icon={Settings2} onClick={onTripSettings}>
+                Trip settings
+              </MenuItem>
+            )}
+            <MenuItem icon={History} onClick={onHistory}>
+              Version history
+            </MenuItem>
+            {canEdit && (
+              <MenuItem icon={Upload} onClick={() => fileRef.current?.click()}>
+                Import statement CSV
+              </MenuItem>
+            )}
+            <div className="my-1 h-px bg-border" role="separator" />
+            <MenuItem icon={Download} onClick={() => exportCsv('ledger')}>
+              Export ledger CSV
+            </MenuItem>
+            <MenuItem icon={Download} onClick={() => exportCsv('settle-up')}>
+              Export settle-up CSV
+            </MenuItem>
+          </div>
+
           {canEdit && (
-            <Button
-              variant="outline"
-              onClick={() => fileRef.current?.click()}
-              className="gap-1.5"
-              aria-label="Import statement CSV"
-            >
-              <Upload className="size-4" aria-hidden />
-              <span className="hidden sm:inline">Import</span>
-            </Button>
-          )}
-          <details ref={exportMenu} className="relative">
-            <summary
-              className={cn(
-                buttonVariants({ variant: 'outline' }),
-                'list-none gap-1.5 [&::-webkit-details-marker]:hidden',
-              )}
-              aria-label="Export CSV"
-            >
-              <Download className="size-4" aria-hidden />
-              <span className="hidden lg:inline">Export</span>
-            </summary>
-            <div className="absolute right-0 z-20 mt-1 flex w-44 flex-col rounded-md border border-border bg-card p-1 shadow-lg">
-              <button
-                onClick={() => exportCsv('ledger')}
-                className="rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-              >
-                Ledger CSV
-              </button>
-              <button
-                onClick={() => exportCsv('settle-up')}
-                className="rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted"
-              >
-                Settle-up CSV
-              </button>
-            </div>
-          </details>
-          {canEdit && (
-            <Button onClick={onAddExpense} className="gap-1.5">
+            <Button onClick={onAddExpense} className="gap-1.5" aria-label="Add expense">
               <Plus className="size-4" aria-hidden />
               <span className="hidden sm:inline">Add expense</span>
-              <span className="sm:hidden">Add</span>
+              <span className="sm:hidden" aria-hidden>
+                Add
+              </span>
             </Button>
           )}
         </div>
       </div>
     </header>
+  )
+}
+
+function MenuItem({
+  icon: Icon,
+  className,
+  onClick,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  className?: string
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={(e) => {
+        // Close first, so an action that opens a dialog or file picker is not
+        // layered under the menu.
+        e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()
+        onClick()
+      }}
+      className={cn(
+        'flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none',
+        className,
+      )}
+    >
+      <Icon className="size-4 text-muted-foreground" />
+      {children}
+    </button>
   )
 }

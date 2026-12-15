@@ -3,7 +3,6 @@
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
-  DIRECTION_CAPTION,
   formatDate,
   formatMoney,
   personById,
@@ -24,6 +23,7 @@ import { PersonAvatar } from '@/components/person-avatar'
 import { PersonCharges } from '@/components/person-charges'
 import { PaymentList, type PaymentActions } from '@/components/payment-row'
 import { useCan } from '@/lib/trip-role'
+import { useCurrentUser } from '@/lib/auth-store'
 import {
   COL,
   LEDGER_ROW,
@@ -56,10 +56,14 @@ export function PersonSheet({
   paymentActions: PaymentActions
 }) {
   const canEdit = useCan('edit')
+  const currentUserId = useCurrentUser().id
   const myPayments = data.settlements.filter(
     (s) => s.from === person.id || s.to === person.id,
   )
   const net = round2(balances[person.id] ?? 0)
+  const direction = balanceDirection(net)
+  const isMe = !!person.userId && person.userId === currentUserId
+  const who = isMe ? 'You' : person.name
   const paid = totalPaidBy(data, person.id)
   const share = totalShareOf(data, person.id)
 
@@ -80,24 +84,27 @@ export function PersonSheet({
             className="transition-[width,height,font-size] duration-200 sm:group-data-compact/header:size-7 sm:group-data-compact/header:text-xs motion-reduce:transition-none"
           />
         }
-        title={person.name}
-        subtitle={`Personal ledger — the same trip entries, showing only ${person.name}'s share.`}
+        title={
+          direction === 'even' ? (
+            `${who} ${isMe ? 'are' : 'is'} settled up`
+          ) : (
+            <>
+              {who} {direction === 'down' ? (isMe ? 'owe' : 'owes') : isMe ? 'get back' : 'gets back'}{' '}
+              <span
+                className={cn(
+                  'font-mono tabular-nums',
+                  direction === 'down' ? 'text-destructive' : 'text-primary',
+                )}
+              >
+                {formatMoney(Math.abs(net), data.currencyCode)}
+              </span>
+            </>
+          )
+        }
+        subtitle={`${isMe ? 'Your' : `${person.name}'s`} ledger: every trip entry, showing only ${isMe ? 'your' : 'their'} share.`}
       >
         <Stat label="Paid" value={formatMoney(paid, data.currencyCode)} />
-        <Stat label="Owes share" value={formatMoney(share, data.currencyCode)} />
-        <div className="text-right">
-          <BalanceAmount
-            amount={net}
-            currency={data.currencyCode}
-            // Steps down in the collapsed bar: at text-xl this row is taller
-            // than --sheet-bar-h and the balance clips against it. Tweened, so
-            // it eases with the fold rather than snapping partway through it.
-            className="block text-xl font-semibold transition-[font-size] duration-200 sm:group-data-compact/header:text-base motion-reduce:transition-none"
-          />
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-            {DIRECTION_CAPTION[balanceDirection(net)]}
-          </div>
-        </div>
+        <Stat label="Share" value={formatMoney(share, data.currencyCode)} />
       </SheetHeader>
 
       <LedgerCard label={`Shared expenses from ${person.name}'s perspective`}>

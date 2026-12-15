@@ -229,7 +229,7 @@ export function SheetHeader({
         </div>
       </div>
       {children && (
-        <div className="flex shrink-0 items-center justify-between gap-5 sm:justify-end">
+        <div className="flex shrink-0 items-center justify-between gap-5 empty:hidden sm:justify-end">
           {children}
         </div>
       )}

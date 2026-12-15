@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, BellDot, HandCoins, Plus } from 'lucide-react'
+import { ArrowRight, HandCoins, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   balanceDirection,
@@ -15,7 +15,6 @@ import {
   type TripData,
 } from '@/lib/expense-data'
 import type { Category } from '@/lib/expense-data'
-import { categoryBreakdown } from '@/lib/insights'
 import { useEditingByExpense, useRealtime } from '@/lib/realtime-store'
 import { useCurrentUser } from '@/lib/auth-store'
 import { useCan } from '@/lib/trip-role'
@@ -37,7 +36,8 @@ import {
 } from '@/lib/ledger-filter'
 import { TripInsights } from '@/components/trip-insights'
 import { BudgetProgress } from '@/components/budget-progress'
-import { awaitingMe, PaymentList, type PaymentActions } from '@/components/payment-row'
+import { PaymentList, type PaymentActions } from '@/components/payment-row'
+import { PositionHeader } from '@/components/position-header'
 import {
   COL,
   Caption,
@@ -45,8 +45,6 @@ import {
   LedgerCard,
   LedgerFooterRow,
   LedgerHeaderRow,
-  SheetHeader,
-  Stat,
 } from '@/components/ledger'
 
 export function OverviewSheet({
@@ -108,16 +106,6 @@ export function OverviewSheet({
     () => round2(visible.reduce((sum, e) => sum + e.amount, 0)),
     [visible],
   )
-  // The toolbar already carries the trip total, the entry count and the head
-  // count, so the header answers what it cannot: how much of this is still
-  // outstanding, and where the money went. Creditors only — summing every
-  // balance is always zero, and summing debtors is the same figure negated.
-  const unsettled = round2(
-    Object.values(balances).reduce((sum, b) => sum + Math.max(b, 0), 0),
-  )
-  const topCategory = categoryBreakdown(data)[0]?.category
-  const toConfirm = awaitingMe(data, currentUserId).length
-
   // Announce which row this user has open; cleared on close or unmount.
   // Keystrokes then stream through onDraftChange below.
   const openRow = adding ? 'new' : editingId
@@ -129,14 +117,12 @@ export function OverviewSheet({
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
-      <SheetHeader
-        title="Overview"
-        subtitle="Every shared expense for the trip, split between the tagged travelers."
-      >
-        <Stat label="Unsettled" value={formatMoney(unsettled, data.currencyCode)} />
-        <Stat label="Transfers" value={String(transfers.length)} />
-        <Stat label="Top category" value={topCategory ?? '—'} />
-      </SheetHeader>
+      <PositionHeader
+        data={data}
+        balances={balances}
+        transfers={transfers}
+        onRecordSettlement={onRecordSettlement}
+      />
 
       {data.expenses.length > 0 && (
         <LedgerFilterBar
@@ -252,68 +238,10 @@ export function OverviewSheet({
         </LedgerFooterRow>
       </LedgerCard>
 
-      <SheetHeading title="Balances" className="mt-8" />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {data.people.map((p) => {
-          const net = round2(balances[p.id] ?? 0)
-          return (
-            <div
-              key={p.id}
-              className="rounded-lg border border-border bg-card p-3"
-            >
-              <div className="flex items-center gap-2">
-                <PersonAvatar person={p} size="sm" />
-                <span className="truncate text-sm font-medium text-foreground">
-                  {p.name}
-                </span>
-              </div>
-              <BalanceAmount
-                amount={net}
-                currency={data.currencyCode}
-                className="mt-2 block text-lg font-semibold"
-              />
-              <div className="text-[11px] text-muted-foreground">
-                {DIRECTION_CAPTION[balanceDirection(net)]}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      {(budget || (categoryBudgets && Object.keys(categoryBudgets).length > 0)) && (
-        <>
-          <SheetHeading title="Budget" className="mt-8" />
-          <BudgetProgress
-            data={data}
-            budget={budget}
-            categoryBudgets={categoryBudgets}
-            startDate={startDate}
-            endDate={endDate}
-          />
-        </>
-      )}
-
-      {data.expenses.length > 0 && (
-        <>
-          <SheetHeading title="Insights" className="mt-8" />
-          <TripInsights data={data} />
-        </>
-      )}
-
-      {toConfirm > 0 && (
-        <a
-          href="#trip-payments"
-          className="mt-8 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground hover:bg-amber-500/15"
-        >
-          <BellDot className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
-          {toConfirm === 1
-            ? '1 payment is waiting for you to confirm.'
-            : `${toConfirm} payments are waiting for you to confirm.`}
-          <span className="ml-auto text-xs font-medium text-muted-foreground">Review</span>
-        </a>
-      )}
-
-      <div className="mt-8 flex items-start justify-between gap-2">
+      <div
+        id="settle-up"
+        className="mt-8 flex scroll-mt-24 items-start justify-between gap-2"
+      >
         <SheetHeading title="Settle up" />
         {canEdit && (
           <Button
@@ -378,6 +306,43 @@ export function OverviewSheet({
         )}
       </LedgerCard>
 
+      <SheetHeading title="Balances" className="mt-8" />
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {data.people.map((p) => {
+          const net = round2(balances[p.id] ?? 0)
+          const isMe = p.userId === currentUserId
+          return (
+            <div
+              key={p.id}
+              className={cn(
+                'flex items-center gap-2 rounded-lg border bg-card px-3 py-2.5',
+                isMe ? 'border-primary/40 ring-1 ring-primary/20' : 'border-border',
+              )}
+            >
+              <PersonAvatar person={p} size="md" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium text-foreground">
+                  {p.name}
+                  {isMe && (
+                    <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                      you
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {DIRECTION_CAPTION[balanceDirection(net)]}
+                </div>
+              </div>
+              <BalanceAmount
+                amount={net}
+                currency={data.currencyCode}
+                className="text-sm font-semibold"
+              />
+            </div>
+          )
+        })}
+      </div>
+
       {data.settlements.length > 0 && (
         <>
           <SheetHeading
@@ -391,6 +356,26 @@ export function OverviewSheet({
             payments={data.settlements}
             actions={paymentActions}
           />
+        </>
+      )}
+
+      {(budget || (categoryBudgets && Object.keys(categoryBudgets).length > 0)) && (
+        <>
+          <SheetHeading title="Budget" className="mt-8" />
+          <BudgetProgress
+            data={data}
+            budget={budget}
+            categoryBudgets={categoryBudgets}
+            startDate={startDate}
+            endDate={endDate}
+          />
+        </>
+      )}
+
+      {data.expenses.length > 0 && (
+        <>
+          <SheetHeading title="Insights" className="mt-8" />
+          <TripInsights data={data} />
         </>
       )}
 
