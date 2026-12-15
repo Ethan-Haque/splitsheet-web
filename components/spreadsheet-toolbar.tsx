@@ -39,6 +39,7 @@ export function SpreadsheetToolbar({
   onTripSettings,
   onHistory,
   onBack,
+  backLabel = 'Back to trips',
 }: {
   tripId: string
   data: Trip
@@ -49,6 +50,7 @@ export function SpreadsheetToolbar({
   onTripSettings: () => void
   onHistory: () => void
   onBack?: () => void
+  backLabel?: string
 }) {
   const canEdit = useCan('edit')
   const canManage = useCan('manage')
@@ -74,7 +76,8 @@ export function SpreadsheetToolbar({
         {onBack ? (
           <button
             onClick={onBack}
-            aria-label="Back to trips"
+            aria-label={backLabel}
+            title={backLabel}
             className={cn(
               'flex size-9 shrink-0 items-center justify-center rounded-md text-white shadow-sm ring-1 ring-black/5 transition-opacity hover:opacity-90',
               data.cover,

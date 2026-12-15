@@ -127,6 +127,15 @@ export function ExpenseSplitter({
     onOpenView('history')
   }
 
+  // The toolbar arrow steps back one layer: an open import or view closes
+  // first, and only the bare trip leaves for the dashboard.
+  const layerOpen = importState !== null || activeView !== null
+  function toolbarBack() {
+    if (importState) setImportState(null)
+    else if (activeView) onCloseView()
+    else onBack?.()
+  }
+
   async function handleImportFile(file: File) {
     const records = parseCsv(await file.text())
     if (records.length === 0) {
@@ -227,7 +236,8 @@ export function ExpenseSplitter({
             onManagePeople={startManagePeople}
             onTripSettings={startTripSettings}
             onHistory={startHistory}
-            onBack={onBack}
+            onBack={onBack && toolbarBack}
+            backLabel={layerOpen ? 'Back to trip' : 'Back to trips'}
           />
 
           {/* Named for the sheet cross-fade, and named *here* rather than on the
