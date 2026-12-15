@@ -25,7 +25,10 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, Vitest, Playw
 
 - Trips with members, a status (upcoming, active, settled), a cover image and a currency
 - Equal, share-weighted, percent and exact splits, with cents rounded the same way on every client
+- Itemized bills: give each line to the people who had it, with tax and tip spread by what each person ordered
+- Expenses paid in another currency, converted at the ECB rate for the day (or one you type) and shown with what was paid
 - Per-person balances and a greedy settle-up plan; suggested transfers can be recorded as payments
+- Pay details on settle-up rows (say, an e-Transfer address) and once-a-day email reminders to people who owe you
 - Direct person-to-person charges outside shared expenses
 - Trip and per-category budgets, with progress against the trip dates
 - Receipt photos on expenses
@@ -38,6 +41,7 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, Vitest, Playw
 - Spending breakdowns by category and person
 - CSV export of the ledger and settle-up plan
 - Light and dark themes
+- Installable as an app; trips you've opened load offline, and expenses added offline sync when you reconnect
 
 ## Setup
 
